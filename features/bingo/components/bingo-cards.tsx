@@ -56,7 +56,7 @@ declare global {
 export function BingoCards() {
   const { t, locale } = useLocale()
   const [mode, setMode] = useState<BingoPlayMode>("local")
-  const [invitedRoomId, setInvitedRoomId] = useState("")
+  const [invitedRoomId, setInvitedRoomId] = useState<string | null>(null)
   const [cards, setCards] = useState<BingoCard[]>([])
   const [drawnNumbers, setDrawnNumbers] = useState<Set<number>>(new Set())
   const [inputNumber, setInputNumber] = useState("")
@@ -83,9 +83,9 @@ export function BingoCards() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const roomId = params.get("room")?.replace(/\D/gu, "").slice(0, 6) ?? ""
+    setInvitedRoomId(roomId)
     if (params.get("mode") === "lan" || roomId.length === 6) {
       setMode("lan")
-      setInvitedRoomId(roomId)
       setCards((previous) => (
         previous.length > 0 ? previous : [createBingoCard(`${t("card")} 1`)]
       ))
@@ -422,7 +422,7 @@ export function BingoCards() {
         {mode === "lan" && (
           <>
             <BingoLanGuestPanel
-              invitedRoomId={invitedRoomId}
+              invitedRoomId={invitedRoomId ?? ""}
               profile={lan.profile}
               room={lan.room}
               status={lan.status}

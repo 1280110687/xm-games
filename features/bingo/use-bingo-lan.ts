@@ -34,17 +34,18 @@ export function useBingoLanHost(): UseBingoLanHostResult {
   const [error, setError] = useState("")
   const controllerRef = useRef<BingoLanHostController | null>(null)
 
-  if (controllerRef.current === null) {
-    controllerRef.current = new BingoLanHostController({
+  useEffect(() => {
+    const controller = new BingoLanHostController({
       onState: setState,
       onStatus: setStatus,
       onError: setError,
     })
-  }
-  useEffect(() => {
-    const controller = controllerRef.current
-    controller?.restore()
-    return () => controller?.dispose()
+    controllerRef.current = controller
+    controller.restore()
+    return () => {
+      controllerRef.current = null
+      controller.dispose()
+    }
   }, [])
 
   const createRoom = useCallback(() => (
@@ -90,29 +91,31 @@ export interface UseBingoLanGuestResult {
   retry: () => void
 }
 
-export function useBingoLanGuest(invitedRoomId = ""): UseBingoLanGuestResult {
+export function useBingoLanGuest(invitedRoomId: string | null): UseBingoLanGuestResult {
   const [profile, setProfile] = useState<BingoLanGuestProfile | null>(null)
   const [room, setRoom] = useState<BingoLanPublicState | null>(null)
   const [status, setStatus] = useState<BingoLanGuestStatus>("idle")
   const [error, setError] = useState("")
   const controllerRef = useRef<BingoLanGuestController | null>(null)
 
-  if (controllerRef.current === null) {
-    controllerRef.current = new BingoLanGuestController({
+  useEffect(() => {
+    const controller = new BingoLanGuestController({
       onProfile: setProfile,
       onRoom: setRoom,
       onStatus: setStatus,
       onError: setError,
     })
-  }
-  useEffect(() => {
-    if (invitedRoomId) controllerRef.current?.restore(invitedRoomId)
-  }, [invitedRoomId])
+    controllerRef.current = controller
+    return () => {
+      controllerRef.current = null
+      controller.dispose()
+    }
+  }, [])
 
   useEffect(() => {
-    const controller = controllerRef.current
-    return () => controller?.dispose()
-  }, [])
+    // null means the URL is not parsed yet. An empty code is a manual join.
+    if (invitedRoomId !== null) controllerRef.current?.restore(invitedRoomId)
+  }, [invitedRoomId])
 
   const join = useCallback((
     roomId: string,

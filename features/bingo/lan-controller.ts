@@ -61,6 +61,7 @@ export type BingoLanGuestStatus =
   | "error"
 
 export interface BingoLanGuestProfile {
+  roundId?: string
   roomId: string
   playerId: string
   nickname: string
@@ -322,7 +323,7 @@ export class BingoLanHostController {
     this.session = stored.session
     this.state = {
       ...stored.state,
-      players: stored.state.players.map((player) => ({
+      players: stored.state.phase === "lobby" ? [] : stored.state.players.map((player) => ({
         ...player,
         cards: cloneBingoCards(player.cards),
         connected: false,
@@ -776,7 +777,7 @@ export class BingoLanGuestController {
   restore(roomId: string): boolean {
     if (typeof window === "undefined" || typeof RTCPeerConnection === "undefined") return false
     const profile = readGuestStorage()
-    if (!profile || profile.roomId !== roomId) return false
+    if (!profile || (roomId && profile.roomId !== roomId)) return false
     this.profile = { ...profile, cards: cloneBingoCards(profile.cards) }
     this.callbacks.onProfile(this.profile)
     this.manualClose = false
@@ -857,11 +858,7 @@ export class BingoLanGuestController {
     this.stopConnection(true)
     this.profile = null
     this.room = null
-    try {
-      sessionStorage.removeItem(BINGO_LAN_GUEST_STORAGE_KEY)
-    } catch {
-      // Session cleanup remains best-effort.
-    }
+    this.clearStoredProfile()
     this.callbacks.onProfile(null)
     this.callbacks.onRoom(null)
     this.callbacks.onError("")
@@ -878,6 +875,14 @@ export class BingoLanGuestController {
     this.disposed = true
     this.manualClose = true
     this.stopConnection(true)
+  }
+
+  private clearStoredProfile(): void {
+    try {
+      sessionStorage.removeItem(BINGO_LAN_GUEST_STORAGE_KEY)
+    } catch {
+      // Session cleanup remains best-effort.
+    }
   }
 
   private persistProfile(): void {
@@ -920,6 +925,7 @@ export class BingoLanGuestController {
           continue
         }
         this.callbacks.onError(guestFacingSignalingError(error))
+        if (terminalSignalError(error)) this.clearStoredProfile()
         this.callbacks.onStatus(terminalSignalError(error) ? "closed" : "error")
         return
       }
@@ -1016,6 +1022,7 @@ export class BingoLanGuestController {
         if (signal.aborted) return
         if (terminalSignalError(error)) {
           this.callbacks.onError(guestFacingSignalingError(error))
+          this.clearStoredProfile()
           this.callbacks.onStatus("closed")
           return
         }
@@ -1046,8 +1053,11 @@ export class BingoLanGuestController {
         this.callbacks.onError("INVALID_MESSAGE")
       }
     })
-    channel.addEventListener("close", () => this.scheduleReconnect())
-    channel.addEventListener("error", () => this.scheduleReconnect())
+    const reconnect = () => {
+      if (this.isCurrent(epoch) && this.channel === channel) this.scheduleReconnect()
+    }
+    channel.addEventListener("close", reconnect)
+    channel.addEventListener("error", reconnect)
     if (channel.readyState === "open" && this.profile) {
       this.sendGuestMessage("guest.hello", {
         playerId: this.profile.playerId,
@@ -1064,6 +1074,15 @@ export class BingoLanGuestController {
       this.callbacks.onRoom(this.room)
       this.callbacks.onError("")
       this.callbacks.onStatus("connected")
+      if (this.profile.roundId !== this.room.roundId) {
+        this.profile = {
+          ...this.profile,
+          roundId: this.room.roundId,
+          ready: this.room.phase === "lobby" ? false : this.profile.ready,
+        }
+        this.persistProfile()
+        this.callbacks.onProfile(this.profile)
+      }
       if (this.room.phase === "lobby") {
         this.sendGuestMessage("guest.lobby", {
           cards: this.profile.cards,
@@ -1077,7 +1096,7 @@ export class BingoLanGuestController {
       this.callbacks.onRoom(this.room)
       const player = this.room.players.find((candidate) => candidate.playerId === this.profile?.playerId)
       if (this.room.phase === "lobby" && previousPhase && previousPhase !== "lobby") {
-        this.profile = { ...this.profile, ready: false }
+        this.profile = { ...this.profile, ready: false, roundId: this.room.roundId }
         this.persistProfile()
         this.callbacks.onProfile(this.profile)
       } else if (this.room.phase === "lobby" && player && player.ready !== this.profile.ready) {
@@ -1087,6 +1106,7 @@ export class BingoLanGuestController {
       }
     } else if (message.type === "host.reject") {
       this.callbacks.onError(message.payload.message)
+      if (message.payload.code === "ROOM_CLOSED") this.clearStoredProfile()
       this.callbacks.onStatus(message.payload.code === "ROOM_CLOSED" ? "closed" : "error")
       this.manualClose = true
       this.stopConnection(true)

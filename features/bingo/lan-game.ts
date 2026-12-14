@@ -258,7 +258,8 @@ export function submitBingoLanClaim(
     return rejected(state, "INVALID_PHASE")
   }
   if (
-    claim.roundId !== state.roundId
+    (state.phase === "settling" && (state.settlementDeadline === null || now >= state.settlementDeadline))
+    || claim.roundId !== state.roundId
     || claim.drawRevision !== state.drawRevision
     || state.drawRevision <= 0
   ) {
@@ -315,7 +316,7 @@ export function resetBingoLanRound(
     drawnNumbers: [],
     winners: [],
     settlementDeadline: null,
-    players: state.players.map((player) => ({
+    players: state.players.filter(player => player.connected).map((player) => ({
       ...clonePlayer(player),
       ready: false,
     })),

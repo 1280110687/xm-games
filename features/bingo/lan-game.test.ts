@@ -7,6 +7,7 @@ import {
   canStartBingoLanGame,
   connectBingoLanPlayer,
   createBingoLanHostState,
+  disconnectBingoLanPlayer,
   drawBingoLanNumber,
   finishBingoLanSettlement,
   resetBingoLanRound,
@@ -127,6 +128,11 @@ describe("Bingo LAN settlement", () => {
     expect(first.state.phase).toBe("settling")
     expect(first.state.settlementDeadline).toBe(1_000 + BINGO_LAN_SETTLEMENT_MS)
 
+    for (const now of [4_000, 9_000]) {
+      expect(submitBingoLanClaim(first.state, {
+        playerId: "player-2", roundId: "round-1", drawRevision: 5, cardId: "bob-card",
+      }, now)).toMatchObject({ ok: false, code: "INVALID_CLAIM" })
+    }
     const second = submitBingoLanClaim(first.state, {
       playerId: "player-2",
       roundId: "round-1",
@@ -145,6 +151,22 @@ describe("Bingo LAN settlement", () => {
       ok: true,
       state: { phase: "finished" },
     })
+  })
+
+  it("retains disconnected players during play and releases their seats on reset", () => {
+    let state = createBingoLanHostState("123456", "round-1")
+    for (const id of ["player-1", "player-2"]) {
+      state = readyPlayer(connectPlayer(state, id), id)
+    }
+    const started = startBingoLanGame(state)
+    if (!started.ok) throw new Error(started.code)
+    const disconnected = disconnectBingoLanPlayer(started.state, "player-2")
+    expect(disconnected.players).toHaveLength(2)
+    expect(connectPlayer(disconnected, "player-2").players[1].cards).toEqual(state.players[1].cards)
+    const reset = resetBingoLanRound(disconnected, "round-2")
+    expect(reset.players.map(player => player.playerId)).toEqual(["player-1"])
+    expect(canStartBingoLanGame(readyPlayer(reset, "player-1"))).toBe(true)
+    expect(connectPlayer(reset, "player-2").players[1].ready).toBe(false)
   })
 
   it("keeps cards but unlocks them for a new round", () => {
