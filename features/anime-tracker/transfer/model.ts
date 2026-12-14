@@ -178,37 +178,54 @@ export interface TransferPreviewRow {
   ambiguous: boolean
 }
 
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`
-  if (isObject(value))
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
-      .join(",")}}`
-  return JSON.stringify(value)
+// Transfer data is JSON. Compare without sorting or serializing entire records.
+function equalJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a))
+    return Array.isArray(b) && a.length === b.length &&
+      a.every((item, i) => equalJson(item, b[i]))
+  if (!isObject(a) || !isObject(b)) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && equalJson(a[key], b[key]))
 }
 
 const titleKey = (record: AnimeRecord) =>
   `${record.type}:${record.title.trim().normalize("NFKC").toLowerCase()}`
 
+// Missing means new, null means multiple candidates. Never pick the first
+// record from a legacy library with duplicate IDs or normalized titles.
+function indexRecords(local: readonly AnimeRecord[], key: (record: AnimeRecord) => string) {
+  const index = new Map<string, AnimeRecord | null>()
+  for (const record of local) {
+    const value = key(record)
+    index.set(value, index.has(value) ? null : record)
+  }
+  return index
+}
+
 export function previewTransfer(
   local: readonly AnimeRecord[],
   incoming: readonly AnimeRecord[],
 ): TransferPreviewRow[] {
+  const byId = indexRecords(local, record => record.id)
+  let byTitle: ReturnType<typeof indexRecords> | undefined
   const rows: TransferPreviewRow[] = incoming.map((record) => {
-    const byId = local.filter((item) => item.id === record.id)
-    const matches = byId.length
-      ? byId
-      : local.filter((item) => titleKey(item) === titleKey(record))
-    const match = matches.length === 1 ? matches[0] : undefined
+    let match = byId.get(record.id)
+    const sameId = match !== undefined
+    if (!sameId) {
+      byTitle ??= indexRecords(local, titleKey)
+      match = byTitle.get(titleKey(record))
+      if (match && byId.get(match.id) === null) match = null
+    }
     return {
       incoming: record,
-      local: match,
-      sameId: Boolean(byId.length),
-      ambiguous: matches.length > 1,
-      kind: !matches.length
+      local: match ?? undefined,
+      sameId,
+      ambiguous: match === null,
+      kind: match === undefined
         ? "new"
-        : match && stableJson(match) === stableJson(record)
+        : sameId && match && equalJson(match, record)
           ? "duplicate"
           : "conflict",
     }
@@ -224,6 +241,10 @@ export function previewTransfer(
   )
 }
 
+export function transferChoice(choices: Record<string, TransferChoice>, id: string): TransferChoice {
+  return Object.hasOwn(choices, id) ? choices[id] ?? "local" : "local"
+}
+
 export function mergeTransfer(
   local: readonly AnimeRecord[],
   incoming: readonly AnimeRecord[],
@@ -231,8 +252,10 @@ export function mergeTransfer(
   newId: () => string,
 ): AnimeRecord[] {
   const result = [...local]
+  const positions = new Map(local.map((record, index) => [record.id, index]))
+  const reserved = new Set(incoming.map(record => record.id))
   for (const row of previewTransfer(local, incoming)) {
-    const choice = choices[row.incoming.id] ?? "local"
+    const choice = transferChoice(choices, row.incoming.id)
     if (
       row.kind === "duplicate" ||
       (row.kind === "conflict" && choice === "local")
@@ -240,14 +263,16 @@ export function mergeTransfer(
       continue
     if (row.kind === "new") result.push(row.incoming)
     else if (choice === "incoming" && row.local && !row.ambiguous) {
-      const index = result.findIndex((item) => item.id === row.local!.id)
+      const index = positions.get(row.local.id)!
       result[index] = { ...row.local, ...row.incoming, id: row.local.id }
     } else if (choice === "both") {
-      const id = result.some((item) => item.id === row.incoming.id)
-        ? newId()
-        : row.incoming.id
-      if (result.some((item) => item.id === id))
-        throw new TransferError("INVALID_DATA")
+      let id = row.incoming.id
+      if (positions.has(id)) {
+        id = newId()
+        if (!text(id, 160, true) || positions.has(id) || reserved.has(id))
+          throw new TransferError("INVALID_DATA")
+        reserved.add(id)
+      }
       result.push({ ...row.incoming, id })
     } else throw new TransferError("INVALID_DATA")
   }

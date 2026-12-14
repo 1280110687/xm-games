@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -35,6 +35,7 @@ import {
   createTransferPayload,
   formatTransferCode,
   mergeTransfer,
+  transferChoice,
   normalizeTransferCode,
   previewTransfer,
   readTransferBackup,
@@ -94,10 +95,12 @@ export function AnimeTransfer({
     requestId: string
     payload: TransferPayload
   } | null>(null)
-  const rows =
-    claimed && local
+  const rows = useMemo(
+    () => claimed && local
       ? previewTransfer(local.records, claimed.payload.records)
-      : []
+      : [],
+    [claimed, local],
+  )
   const expired = Boolean(
     (mode === "send" ? created : claimed)?.expiresAt &&
       now >= (mode === "send" ? created! : claimed!).expiresAt,
@@ -515,7 +518,7 @@ export function AnimeTransfer({
                           <select
                             aria-label={`${copy.conflict}: ${row.incoming.title}`}
                             className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-2 text-sm text-foreground"
-                            value={choices[row.incoming.id] ?? "local"}
+                            value={transferChoice(choices, row.incoming.id)}
                             onChange={(event) =>
                               setChoices((current) => ({
                                 ...current,

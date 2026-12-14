@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { ANIME_STORAGE_KEY, type StorageLike } from "../storage"
 import type { AnimeRecord } from "../types"
@@ -210,5 +211,75 @@ describe("durable local import", () => {
     ).toThrow("STORAGE_FAILED")
     expect(local.getItem(ANIME_STORAGE_KEY)).toBe(before)
     expect(readTransferBackup(local)?.before).toBe(before)
+  })
+})
+
+describe("import identity properties", () => {
+  it("never selects either of two local records sharing an id by title alone", () => {
+    fc.assert(fc.property(fc.nat(), (n) => {
+      const a = sampleRecord({ id: String(n), title: "A" })
+      const b = { ...a, title: "B" }
+      const incoming = [{ ...b, id: "remote" }]
+      expect(previewTransfer([a, b], incoming)[0]).toMatchObject({
+        ambiguous: true, kind: "conflict", local: undefined,
+      })
+      expect(() => mergeTransfer([a, b], incoming, { remote: "incoming" }, String)).toThrow("INVALID_DATA")
+    }))
+  })
+
+  it("defaults to local even for ids inherited from Object.prototype", () => {
+    fc.assert(fc.property(fc.constantFrom(...Object.getOwnPropertyNames(Object.prototype)), (id) => {
+      const local = [sampleRecord({ id })]
+      const remote = createTransferPayload([{ ...local[0], notes: "new" }])
+      expect(mergeTransfer(local, remote.records, {}, String)).toEqual(local)
+    }))
+  })
+
+  it("rejects a generated id reserved for a later incoming record", () => {
+    fc.assert(fc.property(fc.nat(), (n) => {
+      const local = [sampleRecord()]
+      const other = sampleRecord({ id: String(n), title: "B" })
+      const incoming = [{ ...local[0], notes: "other" }, other]
+      expect(() => mergeTransfer(local, incoming, { [local[0].id]: "both" }, () => other.id)).toThrow("INVALID_DATA")
+    }))
+  })
+})
+
+describe("indexed preview", () => {
+  it("matches a full scan with NFKC, id priority and shared target rejection", () => {
+    const library = fc.uniqueArray(fc.record({
+      id: fc.integer({ min: 0, max: 16 }).map(String),
+      title: fc.constantFrom("A", " ａ", "a ", "B", "C", "剧集"),
+      type: fc.constantFrom("anime", "movie", "drama"),
+      currentEpisode: fc.nat(4),
+    }).map(fields => sampleRecord(fields)), { selector: r => r.id, maxLength: 15 })
+    fc.assert(fc.property(library, library, (local, incoming) => {
+      const norm = (s: string) => s.trim().normalize("NFKC").toLowerCase()
+      const matches = incoming.map(r => {
+        const id = local.find(item => item.id === r.id)
+        return id ? [id] : local.filter(item => item.type === r.type && norm(item.title) === norm(r.title))
+      })
+      const expected = matches.map((items, i) => {
+        const ambiguous = items.length > 1 || (items.length === 1 &&
+          matches.some((other, j) => i !== j && other.length === 1 && other[0] === items[0]))
+        const record = ambiguous ? undefined : items[0]
+        return {
+          incoming: incoming[i], local: record, ambiguous,
+          sameId: items.some(r => r.id === incoming[i].id),
+          kind: !items.length ? "new" : JSON.stringify(record) === JSON.stringify(incoming[i]) ? "duplicate" : "conflict",
+        }
+      })
+      expect(previewTransfer(local, incoming)).toEqual(expected)
+    }), { numRuns: 500 })
+  })
+
+  it("ignores extension key order but preserves nested differences", () => {
+    fc.assert(fc.property(fc.jsonValue(), (value) => {
+      const a = { ...sampleRecord(), extra: { value, flag: true } }
+      const b = { ...sampleRecord(), extra: { flag: true, value: structuredClone(value) } }
+      expect(previewTransfer([a], [b])[0].kind).toBe("duplicate")
+      const changed = { ...b, extra: { ...b.extra, flag: false } }
+      expect(previewTransfer([a], [changed])[0].kind).toBe("conflict")
+    }))
   })
 })

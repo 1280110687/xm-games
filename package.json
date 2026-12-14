@@ -21,6 +21,7 @@
     "typecheck:games": "tsc -p tsconfig.arcade.json && tsc -p tsconfig.pinball.json && tsc -p tsconfig.billiards.json",
     "test": "pnpm run build:theme-four && vitest run",
     "test:watch": "pnpm run build:theme-four && vitest",
+    "bench:transfer": "node scripts/benchmark-transfer.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm exec vitest run"
   },
   "packageManager": "pnpm@10.30.2",
@@ -61,6 +62,7 @@
     "@types/react-dom": "19.2.3",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.2.11",
+    "fast-check": "^4.11.0",
     "globals": "16.4.0",
     "lightningcss": "1.31.1",
     "postcss": "^8.5",
