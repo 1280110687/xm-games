@@ -1,20 +1,18 @@
 # Theme Four WebGL Experience
 
-This isolated Vite module preserves the React Three Fiber entrance, corridor,
-camera and room interactions from `ITomPoland/portfolio-itom` for XM-Games
-Theme Four. The host Next.js application owns theme selection, localization and
-game routing; the iframe owns only the WebGL scene.
+The React Three Fiber clubhouse owns the entrance, corridor, rooms and
+camera. The Next.js host owns theme selection, localization and game routing.
+The clubhouse controls the current room and mounts the isolated Elemental
+Arena only while visiting its studio.
 
-The upstream code is MIT-licensed; its copyright notice is retained in
-`LICENSE`. Upstream personal images, textures and copy remain subject to the
-additional reuse restriction in the upstream README. Confirm permission before
-publishing those assets outside local review.
+The original MIT copyright notice is retained in `LICENSE`. Retired portfolio
+assets remain subject to the upstream reuse restrictions in Git history.
 
 Build the module from the repository root with `pnpm run build:theme-four`.
 The generated bundle is synchronized into `public/theme-four-experience/` and
-is served by the Next.js application. Original textures, sounds, images, fonts
-and cursors are maintained only in this application's `public/` directory;
-Vite copies them into `dist/`. Neither output directory is committed.
+is served by the Next.js application. Only the active clubhouse textures and their attribution
+belong under `public/`. Vite copies the whole directory to `dist/` and the
+offline manifest includes those resources. Neither build output is committed.
 
 Run `pnpm dev` at the repository root for same-origin development with live
 Vite sources. Run `pnpm lint:experiences` for both 3D applications. This legacy

@@ -18,10 +18,12 @@ try {
   const sourceStage = path.join(stage,".source")
   await mkdir(sourceStage,{recursive:true})
   await cp(source,path.join(sourceStage,"billiards"),{recursive:true,filter:file => !["node_modules","dist"].some(name => file === path.join(source,name))})
+  // An extracted build must inherit the same esbuild compiler settings.
+  await cp(path.join(root, "tsconfig.json"), path.join(sourceStage, "tsconfig.json"))
   for (const dependency of ["three","interactjs","fflate","jsoncrush"]) {
     await cp(path.join(source,"node_modules",dependency),path.join(sourceStage,"third-party",dependency),{recursive:true,dereference:true})
   }
-  execFileSync("tar",["-czf",path.join(stage,"source.tar.gz"),"-C",sourceStage,"billiards","third-party"],{stdio:"pipe"})
+  execFileSync("tar",["-czf",path.join(stage,"source.tar.gz"),"-C",sourceStage,"billiards","third-party","tsconfig.json"],{stdio:"pipe"})
   await rm(sourceStage,{recursive:true,force:true})
   await rm(backup,{recursive:true,force:true})
   let hadPrevious = false

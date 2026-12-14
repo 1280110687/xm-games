@@ -3,7 +3,6 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
 import { CLUBHOUSE_ROOM_NAMES, CLUBHOUSE_ROOMS, EXPERIENCE_MESSAGES, isContextMessage, isClubhouseCommand } from '@xm-games/experience-bridge';
 import { usePerformance } from '../context/PerformanceContext';
-import { useScene } from '../context/SceneContext';
 import { ClubMaterials, Plaque } from './materials';
 import Architecture from './architecture';
 import { GameRoom, ToolWorkshop } from './furniture';
@@ -25,18 +24,6 @@ function FramePolicy({ place }) {
     useFrame(() => {
         if (place === 'elemental' && ++ticks.current > 2) setFrameloop('never');
     });
-    return null;
-}
-
-function SceneSync({ place, apiRef }) {
-    const { enterRoom, exitRoom, exitRequested, clearExitRequest } = useScene();
-    useEffect(() => {
-        if (CLUBHOUSE_ROOMS.includes(place)) enterRoom(place);
-        else exitRoom();
-    }, [place, enterRoom, exitRoom]);
-    useEffect(() => {
-        if (exitRequested) { apiRef.current?.back(); clearExitRequest(); }
-    }, [exitRequested, clearExitRequest, apiRef]);
     return null;
 }
 
@@ -109,7 +96,6 @@ export default function Clubhouse() {
     const categoryData = manifest.categories.find((section) => section.id === category);
 
     return <main className="clubhouse" data-place={place} data-ready={ready}>
-        <SceneSync place={place} apiRef={apiRef} />
         <Canvas camera={{ position: [initial.pose.x, initial.pose.y, initial.pose.z], fov: 62, near: 0.08, far: 70 }} dpr={settings.dpr} shadows={settings.shadows} gl={{ antialias: settings.antialias, alpha: false, powerPreference: settings.powerPreference, failIfMajorPerformanceCaveat: true }}>
             <color attach="background" args={['#d6e4e6']} />
             <PerformanceMonitor onDecline={downgradeTier} flipflops={3} onFallback={downgradeTier} />

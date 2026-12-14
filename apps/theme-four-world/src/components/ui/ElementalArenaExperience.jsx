@@ -1,13 +1,8 @@
 import { useState } from 'react';
-import { useScene } from '../../context/SceneContext';
-import '../../styles/ElementalArenaExperience.scss';
+import '../../styles/ElementalArenaExperience.css';
 
 const ElementalArenaExperience = ({ locale = 'en' }) => {
-    const { currentRoom, exitRequested } = useScene();
     const [loaded, setLoaded] = useState(false);
-    const active = currentRoom === 'elemental' && !exitRequested;
-
-    if (!active) return null;
 
     return (
         <section

@@ -28,6 +28,8 @@ try {
     await mkdir(path.join(sourceStage, "packages"), { recursive: true })
     await cp(source, path.join(sourceStage, `apps/arcade-${id}`), { recursive: true, filter: file => !["node_modules", "dist", ".git"].some(name => file === path.join(source, name)) })
     await cp(path.join(root, "packages/arcade-bridge"), path.join(sourceStage, "packages/arcade-bridge"), { recursive: true, filter: file => file !== path.join(root, "packages/arcade-bridge/node_modules") })
+    // esbuild inherits class field and strict-mode semantics from the workspace.
+    await cp(path.join(root, "tsconfig.json"), path.join(sourceStage, "tsconfig.json"))
     await cp(path.join(root, "pnpm-lock.yaml"), path.join(sourceStage, "pnpm-lock.yaml"))
     await writeFile(path.join(sourceStage, "package.json"), JSON.stringify({ name: `xm-${id}-source`, private: true, packageManager: "pnpm@10.30.2", pnpm: { overrides: { postcss: "8.5.19" } } }, null, 2) + "\n")
     await writeFile(path.join(sourceStage, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\n  - "packages/*"\n')
