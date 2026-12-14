@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.arcade.json",
+  "compilerOptions": {
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "strictPropertyInitialization": false
+  },
+  "include": ["apps/billiards/src/**/*.ts", "apps/billiards/upstream/src/worker.ts"],
+  "exclude": []
+}

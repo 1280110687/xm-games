@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { useLocale } from "@/lib/locale-context"
-import { ANIME_STORAGE_KEY, readAnimeStorage } from "../storage"
+import { ANIME_STORAGE_KEY, browserAnimeStorage, readAnimeStorage } from "../storage"
 import type { AnimeRecord, AnimeStatus } from "../types"
 import { TRANSFER_COPY } from "../transfer/copy"
 import {
@@ -176,13 +176,16 @@ export function AnimeTransfer({
 
   const readLocal = () => {
     if (!canPersist) throw new TransferError("STORAGE_FAILED")
-    const current = readAnimeStorage(window.localStorage)
+    const current = readAnimeStorage(browserAnimeStorage)
     if (!current.canPersist || current.warning)
       throw new TransferError("STORAGE_FAILED")
-    const snapshot = {
-      records: current.records,
-      raw: window.localStorage.getItem(ANIME_STORAGE_KEY),
+    let raw: string | null
+    try {
+      raw = browserAnimeStorage.getItem(ANIME_STORAGE_KEY)
+    } catch {
+      throw new TransferError("STORAGE_FAILED")
     }
+    const snapshot = { records: current.records, raw }
     setLocal(snapshot)
     setChoices({})
     return snapshot
@@ -240,7 +243,7 @@ export function AnimeTransfer({
           () => crypto.randomUUID(),
         )
         saveTransferImport(
-          window.localStorage,
+          browserAnimeStorage,
           local.raw,
           merged,
           claimed.transferId,
@@ -258,7 +261,7 @@ export function AnimeTransfer({
     })
 
   const downloadBackup = () => {
-    const backup = readTransferBackup(window.localStorage)
+    const backup = readTransferBackup(browserAnimeStorage)
     if (!backup) {
       setNotice(copy.noBackup)
       return

@@ -11,6 +11,7 @@
     "matter-attractors": "0.1.6"
   },
   "devDependencies": {
+    "@types/matter-js": "0.19.8",
     "esbuild": "0.25.12"
   }
 }

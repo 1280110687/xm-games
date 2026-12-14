@@ -15,6 +15,7 @@ import {
   snakeReducer,
   type Position,
 } from "@/features/snake/engine"
+import { readSnakeHighScore, saveSnakeHighScore } from "../high-score"
 import { shouldIgnoreGameKeyboardEvent } from "@/lib/game-keyboard"
 
 export function SnakeGame() {
@@ -30,10 +31,7 @@ export function SnakeGame() {
 
   // Load high score from localStorage
   useEffect(() => {
-    const saved = localStorage.getItem("snakeHighScore")
-    const parsed = saved ? Number.parseInt(saved, 10) : 0
-    const highScore = Number.isFinite(parsed) ? Math.max(0, parsed) : 0
-
+    const highScore = readSnakeHighScore()
     persistedHighScoreRef.current = highScore
     dispatch({ type: "hydrateHighScore", highScore })
   }, [])
@@ -47,8 +45,7 @@ export function SnakeGame() {
       return
     }
 
-    localStorage.setItem("snakeHighScore", highScore.toString())
-    persistedHighScoreRef.current = highScore
+    if (saveSnakeHighScore(highScore)) persistedHighScoreRef.current = highScore
   }, [highScore])
 
   // Game loop

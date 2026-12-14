@@ -16,6 +16,22 @@ export interface StorageLike {
   setItem(key: string, value: string): void
 }
 
+// Defer the potentially throwing getter until the storage operation is
+// inside the caller's try block. A blocked read must never look like an empty list.
+export const browserAnimeStorage: StorageLike = {
+  getItem: key => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+}
+
+export function isAnimeStorageEvent(event: StorageEvent): boolean {
+  try {
+    return event.storageArea === window.localStorage &&
+      (event.key === null || event.key === ANIME_STORAGE_KEY)
+  } catch {
+    return false
+  }
+}
+
 export type AnimeStorageWarning =
   | "storage-unavailable"
   | "invalid-json"

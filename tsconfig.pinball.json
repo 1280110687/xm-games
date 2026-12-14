@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.arcade.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./apps/arcade-pinball-schminball/upstream/*"] },
+    "strictNullChecks": false,
+    "strictPropertyInitialization": false,
+    "strictFunctionTypes": false
+  },
+  "include": ["apps/arcade-pinball-schminball/src/**/*.ts"],
+  "exclude": []
+}

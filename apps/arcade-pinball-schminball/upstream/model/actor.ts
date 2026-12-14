@@ -146,8 +146,7 @@ export default class Actor {
      * Invoked on each step of the simulation to synchronise
      * the Actors properties with the altered body properties
      */
-    // @ts-expect-error 'timestamp' is declared but its value is never read.
-    update( timestamp: DOMHighResTimeStamp ): void {
+    update( _timestamp: DOMHighResTimeStamp ): void {
         this.angle = this.body.angle;
         this.cacheBounds();
     }

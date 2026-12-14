@@ -49,7 +49,7 @@ Next.js 主站仍位于仓库根目录，不为目录整齐额外迁移应用入
 ## 检查与离线
 
 - `pnpm lint`：主站规则加两个应用的 JavaScript 正确性检查。旧 JSX 应用暂不强制未使用变量检查，避免把引擎回调参数与 JSX 标识符误判为错误。
-- `pnpm typecheck`：主站及共享协议；不宣称覆盖 JavaScript 3D 应用。
+- `pnpm typecheck` 检查主站、共享协议，并运行 `pnpm typecheck:games`。五款街机启用严格检查。弹球和台球分别使用独立配置检查 TypeScript 入口、测试及其引用的引擎，台球还检查独立 Worker。两套旧引擎放宽空值和属性初始化检查，弹球兼容旧渲染器构造签名，台球允许隐式 any。JavaScript 场景仍由 ESLint 和构建检查。
 - `pnpm test`：先生成离线素材，再运行测试，避免依赖仓库中预存的发布产物。
 - `pnpm verify`：静态检查、完整生产构建及测试。
 

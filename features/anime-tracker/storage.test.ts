@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   ANIME_IMAGE_CACHE_BACKUP_KEY,
@@ -8,6 +8,7 @@ import {
   readAnimeImageCache,
   readAnimeStorage,
   mergeAnimeEdit,
+  browserAnimeStorage,
   writeAnimeStorage,
   type StorageLike,
 } from "./storage"
@@ -173,4 +174,18 @@ describe("concurrent anime edits", () => {
     expect(mergeAnimeEdit(legacyRecord, { ...legacyRecord, notes: "other" }, edited)).toBeNull()
     expect(mergeAnimeEdit(legacyRecord, edited, edited)).toEqual(edited)
   })
+})
+
+it("disables list and image writes if the localStorage getter itself is blocked", () => {
+  vi.stubGlobal("window", { get localStorage() { throw new Error("denied") } })
+  try {
+    expect(readAnimeStorage(browserAnimeStorage)).toMatchObject({
+      canPersist: false, warning: "storage-unavailable", records: [],
+    })
+    expect(readAnimeImageCache(browserAnimeStorage).canPersist).toBe(false)
+    expect(writeAnimeStorage(browserAnimeStorage, [legacyRecord])).toBe(false)
+    expect(() => browserAnimeStorage.getItem("probe")).toThrow("denied")
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

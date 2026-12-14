@@ -17,7 +17,8 @@
     "start": "next start",
     "lint": "eslint . && pnpm run lint:experiences",
     "lint:experiences": "pnpm --filter @xm-games/theme-four-experience lint && pnpm --filter @xm-games/elemental-arena lint",
-    "typecheck": "pnpm build:theme-assets && tsc --noEmit --incremental false",
+    "typecheck": "pnpm build:theme-assets && tsc --noEmit --incremental false && pnpm typecheck:games",
+    "typecheck:games": "tsc -p tsconfig.arcade.json && tsc -p tsconfig.pinball.json && tsc -p tsconfig.billiards.json",
     "test": "pnpm run build:theme-four && vitest run",
     "test:watch": "pnpm run build:theme-four && vitest",
     "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm exec vitest run"

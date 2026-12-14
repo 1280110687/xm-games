@@ -162,7 +162,7 @@ async function startGame(
     effects.beginFrame();
     soundscape.beginFrame();
     for (const ev of world.events) {
-      if(ev.type==='towerPlaced'&&matchMedia('(pointer:coarse)').matches){ui.selected=null;ui.inspecting=ev.id;ui.touchPreview=null;}
+      if(ev.type==='towerPlaced'&&matchMedia('(pointer:coarse)').matches){ui.selected=null;ui.inspecting=ev.id;ui.touchPreview=false;}
       creepChrome.onEvent(ev);
       effects.onEvent(ev, ui.prefs);
       soundscape.onEvent(ev);

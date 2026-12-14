@@ -45,7 +45,8 @@ pnpm build      # 生成生产构建
 pnpm build:arcade # 构建六款街机及许可证、可下载源码
 pnpm start      # 启动生产服务器（需先 build）
 pnpm lint       # 检查主站及两个 3D 应用
-pnpm typecheck  # 主站与共享协议的 TypeScript 类型检查
+pnpm typecheck  # 主站、共享协议、六款街机和台球的 TypeScript 检查
+pnpm typecheck:games # 单独检查六款街机与台球
 pnpm test       # 先生成 3D 离线素材，再运行 Vitest
 pnpm test:watch # 监听模式运行测试
 pnpm verify     # lint、类型检查、完整构建、测试

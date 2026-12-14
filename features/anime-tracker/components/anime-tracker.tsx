@@ -74,7 +74,8 @@ import {
   writeCachedAnimeSearch,
 } from "@/features/anime-tracker/search-cache"
 import {
-  ANIME_STORAGE_KEY,
+  browserAnimeStorage,
+  isAnimeStorageEvent,
   mergeAnimeEdit,
   readAnimeImageCache,
   readAnimeStorage,
@@ -414,8 +415,8 @@ export function AnimeTracker() {
   const previousOnlineStatus = useRef(isOnline)
 
   useEffect(() => {
-    const animeStorage = readAnimeStorage(window.localStorage)
-    const legacyImageCache = readAnimeImageCache(window.localStorage)
+    const animeStorage = readAnimeStorage(browserAnimeStorage)
+    const legacyImageCache = readAnimeImageCache(browserAnimeStorage)
     setAnimeList(animeStorage.records)
     setImageCache(legacyImageCache.cache)
     setCanPersistAnime(animeStorage.canPersist)
@@ -423,11 +424,8 @@ export function AnimeTracker() {
     setStorageProtected(!animeStorage.canPersist)
     setStorageReady(true)
     const syncStorage = (event: StorageEvent) => {
-      if (
-        event.storageArea !== window.localStorage ||
-        (event.key !== null && event.key !== ANIME_STORAGE_KEY)
-      ) return
-      const current = readAnimeStorage(window.localStorage)
+      if (!isAnimeStorageEvent(event)) return
+      const current = readAnimeStorage(browserAnimeStorage)
       setCanPersistAnime(current.canPersist)
       setStorageProtected(!current.canPersist)
       setAnimeList(current.records)
@@ -438,7 +436,7 @@ export function AnimeTracker() {
 
   useEffect(() => {
     if (!storageReady || !canPersistAnime) return
-    if (!writeAnimeStorage(window.localStorage, animeList)) {
+    if (!writeAnimeStorage(browserAnimeStorage, animeList)) {
       setCanPersistAnime(false)
       setStorageProtected(true)
     }
@@ -446,7 +444,7 @@ export function AnimeTracker() {
 
   useEffect(() => {
     if (!storageReady || !canPersistImages) return
-    if (!writeAnimeImageCache(window.localStorage, imageCache)) {
+    if (!writeAnimeImageCache(browserAnimeStorage, imageCache)) {
       setCanPersistImages(false)
     }
   }, [canPersistImages, imageCache, storageReady])
@@ -519,7 +517,7 @@ export function AnimeTracker() {
     setShowingCachedResults(false)
     try {
       const cached = readCachedAnimeSearch(
-        window.localStorage,
+        browserAnimeStorage,
         querySnapshot,
         mediaTypeSnapshot,
       )
@@ -550,7 +548,7 @@ export function AnimeTracker() {
       setSearchPhase(results.length > 0 ? "success" : "empty")
       if (results.length > 0) {
         try {
-          writeCachedAnimeSearch(window.localStorage, {
+          writeCachedAnimeSearch(browserAnimeStorage, {
             query: querySnapshot,
             mediaType: mediaTypeSnapshot,
             cachedAt: Date.now(),
@@ -659,7 +657,7 @@ export function AnimeTracker() {
     }
 
     if (editing) {
-      const persisted = canPersistAnime ? readAnimeStorage(window.localStorage) : null
+      const persisted = canPersistAnime ? readAnimeStorage(browserAnimeStorage) : null
       const current = persisted?.records ?? animeList
       const index = current.findIndex(anime => anime.id === editing.id)
       const merged = mergeAnimeEdit(editing, current[index], { ...editing, ...values })
