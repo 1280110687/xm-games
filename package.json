@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "pnpm build:billiards && pnpm build:arcade && node scripts/dev.mjs",
     "dev:host": "next dev",
-    "build": "pnpm run build:theme-four && next build",
+    "build": "pnpm run build:theme-four && next build && node scripts/generate-offline-build.mjs",
     "build:theme-assets": "node scripts/build-theme-assets.mjs",
     "build:theme-four": "pnpm build:theme-assets && pnpm --filter @xm-games/theme-four-experience build && pnpm --filter @xm-games/elemental-arena build && node scripts/sync-theme-four-build.mjs && pnpm build:billiards && pnpm build:arcade && node scripts/generate-offline-assets.mjs",
     "build:billiards": "pnpm --filter @xm-games/billiards build && node scripts/build-billiards.mjs",

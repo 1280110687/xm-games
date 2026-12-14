@@ -10,9 +10,10 @@ function worker(cached?: Response, network = new Response("network")) {
   const handlers: Record<string, (event: unknown) => void> = {}
   const context = {
     Request, Response, Headers, URL, Blob, AbortController, setTimeout, clearTimeout,
+    importScripts: vi.fn(),
     fetch,
-    caches: { open: async () => ({ match: async () => cached?.clone(), put }) },
-    self: { location: { origin: "https://host.test" }, addEventListener: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler } },
+    caches: { open: async () => ({ match: async () => cached ? Object.defineProperty(cached.clone(), 'url', { value: cached.url }) : undefined, put }) },
+    self: { XM_OFFLINE_BUILD: { id: "test", chunks: [] }, location: { origin: "https://host.test" }, addEventListener: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler } },
   }
   runInNewContext(readFileSync("public/sw.js", "utf8"), context)
   return {
@@ -67,6 +68,18 @@ describe("PWA media range responses", () => {
 })
 
 describe("self-hosted game offline resources", () => {
+  it("keeps the requested worker URL with its bootstrap fragment on a cache hit", async () => {
+    const path = "/_next/static/chunks/turbopack-worker-xyz.js"
+    const cached = new Response("worker", { headers: { "Content-Type": "text/javascript" } })
+    Object.defineProperty(cached, "url", { value: "https://host.test" + path })
+    const runtime = worker(cached)
+    const response = await runtime.request(undefined, path + "#params=bootstrap")
+    expect(response.url).toBe("")
+    expect(await response.text()).toBe("worker")
+    expect(response.headers.get("content-type")).toBe("text/javascript")
+    expect(runtime.fetch).not.toHaveBeenCalled()
+  })
+
   it.each(["/billiards-game/worker.js", "/billiards-game/source.tar.gz", "/arcade-games/galaga/game.js", "/arcade-games/deep-field/index.html", "/licenses/oh-hi.txt"])(
     "serves %s from cache even when fetch() has no destination", async (pathname) => {
       const runtime = worker(new Response("offline resource"))
@@ -96,13 +109,14 @@ function offlinePreparation(css: string, cachedStylesheet = false, fontStatus = 
   })
   const handlers: Record<string, (event: unknown) => void> = {}
   runInNewContext(readFileSync("public/sw.js", "utf8"), {
+    importScripts: vi.fn(),
     Request, Response, Headers, URL, Blob, AbortController, setTimeout, clearTimeout, fetch,
     caches: { open: async () => ({
       match: async (request: Request) => entries.get(request.url)?.clone(),
       put: async (request: Request, response: Response) => { entries.set(request.url, response.clone()) },
       keys: async () => [...entries.keys()].map(url => new Request(url)),
     }) },
-    self: { location: { origin }, addEventListener: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler } },
+    self: { XM_OFFLINE_BUILD: { id: "test", chunks: [] }, location: { origin }, addEventListener: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler } },
   })
   return {
     entries, fetch,
@@ -152,4 +166,80 @@ describe("offline Next stylesheet font dependencies", () => {
     expect(await runtime.prepare()).toEqual([expect.objectContaining({ type: "OFFLINE_PACKAGE_ERROR" })])
     expect(runtime.entries.has(`https://host.test${font}`)).toBe(false)
   })
+})
+
+function upgradeWorker(previousFull: boolean, failedPath?: string) {
+  const origin = "https://host.test"
+  const previous = "xm-games-shell-v40"
+  const cover = "xm-games-anime-covers-v1"
+  const entry = "/theme-four-experience/index.html"
+  const chunks = ["/_next/static/chunks/lazy.js", "/_next/static/chunks/turbopack-worker-ai.js"]
+  const cachesByName = new Map<string, Map<string, Response>>([
+    [previous, new Map(previousFull ? [[entry, new Response("old game")]] : [])],
+    ["xm-games-runtime-v40", new Map()],
+    [cover, new Map([["/cover", new Response("cover")]])],
+  ])
+  const key = (request: Request | string) => new URL(typeof request === "string" ? request : request.url, origin).pathname
+  const handlers: Record<string, (event: unknown) => void> = {}
+  const fetch = vi.fn(async (request: Request) => {
+    const path = key(request)
+    if (path === failedPath) return new Response("missing", { status: 404 })
+    if (path === "/offline-assets.json") return Response.json({ version: 1, assets: [entry] })
+    return new Response("new", { headers: { "Content-Type": path.endsWith(".js") ? "text/javascript" : "text/html" } })
+  })
+  runInNewContext(readFileSync("public/sw.js", "utf8"), {
+    importScripts: vi.fn(),
+    Request, Response, Headers, URL, Blob, AbortController, setTimeout, clearTimeout, fetch,
+    caches: {
+      keys: async () => [...cachesByName.keys()],
+      delete: async (name: string) => cachesByName.delete(name),
+      open: async (name: string) => {
+        const files = cachesByName.get(name) ?? new Map<string, Response>()
+        cachesByName.set(name, files)
+        return {
+          match: async (req: Request | string) => files.get(key(req))?.clone(),
+          put: async (req: Request, res: Response) => { files.set(key(req), res.clone()) },
+          keys: async () => Array.from(files.keys(), path => new Request(origin + path)),
+        }
+      },
+    },
+    self: {
+      XM_OFFLINE_BUILD: { id: "test", chunks }, location: { origin }, clients: { claim: vi.fn() },
+      addEventListener: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler },
+    },
+  })
+  async function dispatch(name: string) {
+    let completion: Promise<void> | undefined
+    handlers[name]({ waitUntil(value: Promise<void>) { completion = value } })
+    await completion
+  }
+  return { dispatch, cachesByName, previous, cover, entry, chunks,
+    newShell: () => [...cachesByName].find(([name]) => name.startsWith("xm-games-shell-") && name !== previous)?.[1] }
+}
+
+describe("service worker upgrades", () => {
+  it("prepares lazy modules and workers even for a core install without downloading games", async () => {
+    const runtime = upgradeWorker(false)
+    await runtime.dispatch("install")
+    for (const path of runtime.chunks) expect(runtime.newShell()?.has(path)).toBe(true)
+    expect(runtime.newShell()?.has(runtime.entry)).toBe(false)
+  })
+
+  it("replaces a legacy full package with the new full package, leaving covers untouched", async () => {
+    const runtime = upgradeWorker(true)
+    await runtime.dispatch("install")
+    expect(await runtime.newShell()?.get(runtime.entry)?.text()).toBe("new")
+    await runtime.dispatch("activate")
+    expect(runtime.cachesByName.has(runtime.previous)).toBe(false)
+    expect(runtime.cachesByName.has("xm-games-runtime-v40")).toBe(false)
+    expect(runtime.cachesByName.get(runtime.cover)?.has("/cover")).toBe(true)
+  })
+
+  it.each(["/theme-four-experience/index.html", "/_next/static/chunks/lazy.js"])(
+    "does not finish installation with a missing dependency %s", async path => {
+      const runtime = upgradeWorker(true, path)
+      await expect(runtime.dispatch("install")).rejects.toThrow()
+      expect(runtime.cachesByName.get(runtime.previous)?.has(runtime.entry)).toBe(true)
+    },
+  )
 })

@@ -14,6 +14,7 @@
 /public/arcade-games/
 /public/.arcade-stage-*/
 /public/offline-assets.json
+/public/offline-build.js
 /public/theme-styles/
 /public/images/theme-pocket/responsive/
 /lib/generated/theme-styles.json

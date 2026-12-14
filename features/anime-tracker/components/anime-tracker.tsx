@@ -75,6 +75,7 @@ import {
 } from "@/features/anime-tracker/search-cache"
 import {
   ANIME_STORAGE_KEY,
+  mergeAnimeEdit,
   readAnimeImageCache,
   readAnimeStorage,
   writeAnimeImageCache,
@@ -398,7 +399,8 @@ export function AnimeTracker() {
   const [activeTab, setActiveTab] = useState<AnimeStatus | "all">("watching")
   const [libraryQuery, setLibraryQuery] = useState("")
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editing, setEditing] = useState<AnimeRecord | null>(null)
+  const [editConflict, setEditConflict] = useState(false)
   const [form, setForm] = useState<AnimeFormState>(EMPTY_FORM)
   const [deleteCandidate, setDeleteCandidate] = useState<AnimeRecord | null>(null)
 
@@ -464,7 +466,8 @@ export function AnimeTracker() {
 
   const resetDialog = useCallback(() => {
     clearSearchState()
-    setEditingId(null)
+    setEditing(null)
+    setEditConflict(false)
     setForm(EMPTY_FORM)
     setSearchQuery("")
   }, [clearSearchState])
@@ -481,7 +484,8 @@ export function AnimeTracker() {
 
   const openEditDialog = (anime: AnimeRecord) => {
     clearSearchState()
-    setEditingId(anime.id)
+    setEditing(anime)
+    setEditConflict(false)
     setForm({
       title: anime.title,
       totalEpisodes: anime.totalEpisodes?.toString() ?? "",
@@ -654,12 +658,16 @@ export function AnimeTracker() {
       updatedAt: now,
     }
 
-    if (editingId) {
-      setAnimeList((current) =>
-        current.map((anime) =>
-          anime.id === editingId ? { ...anime, ...values } : anime,
-        ),
-      )
+    if (editing) {
+      const persisted = canPersistAnime ? readAnimeStorage(window.localStorage) : null
+      const current = persisted?.records ?? animeList
+      const index = current.findIndex(anime => anime.id === editing.id)
+      const merged = mergeAnimeEdit(editing, current[index], { ...editing, ...values })
+      if (!merged || persisted?.canPersist === false) {
+        setEditConflict(true)
+        return
+      }
+      setAnimeList(current.map((anime, i) => i === index ? merged : anime))
     } else {
       setAnimeList((current) => [
         { id: createAnimeId(), ...values, addedAt: now },
@@ -1054,10 +1062,10 @@ export function AnimeTracker() {
         >
           <DialogHeader className="border-b px-5 py-5 text-left sm:px-7">
             <DialogTitle>
-              {editingId ? t("editAnime") : t("addAnime")}
+              {editing ? t("editAnime") : t("addAnime")}
             </DialogTitle>
             <DialogDescription>
-              {editingId ? t("editAnimeDescription") : t("addAnimeDescription")}
+              {editing ? t("editAnimeDescription") : t("addAnimeDescription")}
             </DialogDescription>
           </DialogHeader>
 
@@ -1321,6 +1329,7 @@ export function AnimeTracker() {
           </div>
 
           <DialogFooter className="border-t px-5 py-4 sm:px-7">
+            {editConflict && <p className="text-sm text-destructive" role="alert">{t("animeEditConflict")}</p>}
             <Button type="button" variant="outline" onClick={closeDialog}>
               {t("cancel")}
             </Button>

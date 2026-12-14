@@ -5,7 +5,7 @@ import { useEffect } from "react"
 import { prepareOfflinePackage } from "@/features/pwa/offline-package"
 import { ensurePwaRegistration } from "@/features/pwa/registration"
 
-const PWA_CACHE_PREFIX = "xm-games-"
+const PWA_CACHE = /^xm-games-(?:shell|runtime)-v[0-9]+(?:-|$)/
 const DEVELOPMENT_CLEANUP_KEY = "xm-games-pwa-development-cleaned:v1"
 const WEB_OFFLINE_WARMUP_DELAY_MS = 30_000
 const OFFLINE_WARMUP_IDLE_TIMEOUT_MS = 15_000
@@ -48,7 +48,7 @@ async function cleanupDevelopmentPwa() {
     const cacheNames = await window.caches.keys()
     await Promise.all(
       cacheNames
-        .filter((cacheName) => cacheName.startsWith(PWA_CACHE_PREFIX))
+        .filter((cacheName) => PWA_CACHE.test(cacheName))
         .map((cacheName) => window.caches.delete(cacheName)),
     )
   }

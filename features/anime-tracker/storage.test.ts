@@ -7,6 +7,7 @@ import {
   ANIME_STORAGE_KEY,
   readAnimeImageCache,
   readAnimeStorage,
+  mergeAnimeEdit,
   writeAnimeStorage,
   type StorageLike,
 } from "./storage"
@@ -157,5 +158,19 @@ describe("anime tracker storage", () => {
     expect(loaded.recoveredCount).toBe(1)
     expect(loaded.canPersist).toBe(true)
     expect(storage.getItem(ANIME_IMAGE_CACHE_BACKUP_KEY)).toBe(raw)
+  })
+})
+
+describe("concurrent anime edits", () => {
+  it("preserves progress, status and extensions updated while a note was being edited", () => {
+    const latest = { ...legacyRecord, currentEpisode: 25, status: "completed" as const, updatedAt: 300, extension: 42 }
+    expect(mergeAnimeEdit(legacyRecord, latest, { ...legacyRecord, notes: "edited", updatedAt: 400 }))
+      .toEqual({ ...latest, notes: "edited", updatedAt: 400 })
+  })
+  it("detects deleted records and competing edits on the same field", () => {
+    const edited = { ...legacyRecord, notes: "edited" }
+    expect(mergeAnimeEdit(legacyRecord, undefined, edited)).toBeNull()
+    expect(mergeAnimeEdit(legacyRecord, { ...legacyRecord, notes: "other" }, edited)).toBeNull()
+    expect(mergeAnimeEdit(legacyRecord, edited, edited)).toEqual(edited)
   })
 })

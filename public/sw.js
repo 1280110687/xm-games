@@ -1,7 +1,9 @@
-const CACHE_VERSION = "v40"
+/* global importScripts */
+importScripts("/offline-build.js")
+const CACHE_VERSION = `v41-${self.XM_OFFLINE_BUILD.id}`
 const SHELL_CACHE = `xm-games-shell-${CACHE_VERSION}`
 const RUNTIME_CACHE = `xm-games-runtime-${CACHE_VERSION}`
-const OWNED_CACHE_PREFIX = "xm-games-"
+const OWNED_CACHE = /^xm-games-(?:shell|runtime)-v[0-9]+(?:-|$)/
 const OFFLINE_ASSET_MANIFEST = "/offline-assets.json"
 
 // Keep this list aligned with every non-API app/**/page.tsx route. The test in
@@ -129,7 +131,10 @@ async function fetchAndCache(cache, resource) {
       : createSameOriginRequest(resource)
   const response = await fetch(request)
 
-  if (!canCacheResponse(response)) {
+  const pathname = new URL(request.url).pathname
+  const invalidScript = pathname.startsWith("/_next/static/") && pathname.endsWith(".js") &&
+    !/(java|ecma)script/i.test(response.headers.get("content-type") ?? "")
+  if (!canCacheResponse(response) || invalidScript) {
     throw new Error(`Unable to precache ${request.url}: ${response.status}`)
   }
 
@@ -202,12 +207,11 @@ async function precacheCoreShell() {
 async function warmApplicationShell() {
   await precacheCoreShell()
   const cache = await caches.open(SHELL_CACHE)
-  const nextStaticResources = new Set()
+  const nextStaticResources = new Set(self.XM_OFFLINE_BUILD.chunks)
   const failures = []
 
-  // Full offline coverage is prepared after the page is interactive. Keeping
-  // this work out of install prevents dozens of route and chunk requests from
-  // competing with hydration on a cold load.
+  // Registration is deferred by the host. Install must finish all routes
+  // and their executable dependencies before the incumbent can be replaced.
   await mapWithConcurrency(
     APP_ROUTES.filter((route) => route !== "/"),
     OFFLINE_WARM_CONCURRENCY,
@@ -410,11 +414,21 @@ async function cachedFirstNavigation(request, event) {
 }
 
 async function cacheFirst(request) {
-  const cached = await matchCurrentCaches(request)
-  if (cached) return cached
-
-  const response = await fetch(request)
-  await updateCache(RUNTIME_CACHE, request, response)
+  const url = new URL(request.url)
+  const bootstrap = url.pathname.startsWith("/_next/static/chunks/turbopack-worker-")
+  let response = await matchCurrentCaches(request)
+  if (!response && bootstrap && url.search) {
+    response = await matchCurrentCaches(createSameOriginRequest(url.pathname))
+  }
+  if (!response) {
+    response = await fetch(request)
+    await updateCache(RUNTIME_CACHE, request, response)
+  }
+  // A cached Response.url lacks #params. Returning a fresh response makes
+  // the browser use the original worker URL, including the bootstrap graph.
+  if (bootstrap && response.ok) {
+    return new Response(response.body, { headers: response.headers, status: response.status })
+  }
   return response
 }
 
@@ -444,13 +458,26 @@ async function cachedRangeResponse(request) {
   return new Response(blob.slice(start, end + 1), { status: 206, statusText: "Partial Content", headers })
 }
 
+async function hasPreviousFullPackage() {
+  // v40 and older did not write a completion marker. The 3D entry only
+  // exists in the shell cache after a full download, never during core warmup.
+  for (const name of await caches.keys()) {
+    if (name === SHELL_CACHE || !name.startsWith("xm-games-shell-v")) continue
+    const previous = await caches.open(name)
+    if (await previous.match(createSameOriginRequest("/theme-four-experience/index.html"))) return true
+  }
+  return false
+}
+
 self.addEventListener("install", (event) => {
   // Do not call skipWaiting here. An update must stay waiting until existing
   // tabs using the previous Next.js chunks have closed or accepted an update.
   // Registration is deferred by the host until idle or explicit install intent.
   // Keep route completeness here so activating an update cannot discard the
   // previous offline package before its replacement is ready.
-  event.waitUntil(warmApplicationShell())
+  event.waitUntil(hasPreviousFullPackage().then((full) =>
+    full ? prepareOfflinePackage("full") : warmApplicationShell(),
+  ))
 })
 
 self.addEventListener("message", (event) => {
@@ -496,7 +523,7 @@ self.addEventListener("activate", (event) => {
           cacheNames
             .filter(
               (cacheName) =>
-                cacheName.startsWith(OWNED_CACHE_PREFIX) &&
+                OWNED_CACHE.test(cacheName) &&
                 cacheName !== SHELL_CACHE &&
                 cacheName !== RUNTIME_CACHE,
             )

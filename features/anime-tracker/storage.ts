@@ -334,6 +334,25 @@ export function readAnimeImageCache(storage: StorageLike): ImageCacheReadResult 
   return { cache, canPersist: true, recoveredCount: 0 }
 }
 
+// Only apply fields changed in this editor. Another tab may have advanced
+// the episode or imported a newer record while the dialog stayed open.
+export function mergeAnimeEdit(
+  original: AnimeRecord,
+  latest: AnimeRecord | undefined,
+  edited: AnimeRecord,
+): AnimeRecord | null {
+  if (!latest || latest.id !== original.id || latest.addedAt !== original.addedAt) return null
+  const merged = { ...latest }
+  const fields = ["title", "totalEpisodes", "currentEpisode", "status", "type", "rating", "notes", "imageUrl"] as const
+  for (const key of fields) {
+    if (edited[key] === original[key]) continue
+    if (latest[key] !== original[key] && latest[key] !== edited[key]) return null
+    Object.assign(merged, { [key]: edited[key] })
+  }
+  merged.updatedAt = Math.max(latest.updatedAt, edited.updatedAt)
+  return merged
+}
+
 export function writeAnimeStorage(
   storage: StorageLike,
   records: AnimeRecord[],
