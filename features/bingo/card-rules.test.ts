@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -65,4 +66,21 @@ describe("getMarkedNumbersNewestFirst", () => {
     expect(getMarkedNumbersNewestFirst(afterUndo)).toEqual([75, 2])
     expect(getMarkedNumbersNewestFirst(afterRemark)).toEqual([10, 75, 2])
   })
+})
+
+it("196de65 preserves newest-first order across arbitrary mark and undo sequences", () => {
+  fc.assert(fc.property(fc.array(fc.tuple(fc.boolean(), fc.integer({ min: 1, max: 75 }))), operations => {
+    let marked = new Set<number>()
+    let order: number[] = []
+    for (const [add, n] of operations) {
+      if (add) {
+        marked.add(n)
+        if (!order.includes(n)) order.unshift(n)
+      } else {
+        marked = removeMarkedNumber(marked, n)
+        order = order.filter(item => item !== n)
+      }
+      expect(getMarkedNumbersNewestFirst(marked)).toEqual(order)
+    }
+  }))
 })

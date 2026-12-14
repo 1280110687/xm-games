@@ -2,76 +2,32 @@ import type { BingoCardGrid } from "./cards"
 
 export type { BingoCardGrid } from "./cards"
 
-function isCellMarked(
-  card: BingoCardGrid,
-  row: number,
-  column: number,
-  markedNumbers: ReadonlySet<number>,
-): boolean {
-  const number = card[row][column]
-  return number === null || markedNumbers.has(number)
-}
+// Row-major offsets. Build the 14 winning masks once, outside the draw loop.
+const axis = [0, 1, 2, 3, 4]
+const wins = [
+  ...axis.map(row => axis.map(column => row * 5 + column)),
+  ...axis.map(column => axis.map(row => row * 5 + column)),
+  [0, 6, 12, 18, 24],
+  [4, 8, 12, 16, 20],
+  [0, 4, 20, 24],
+  [6, 8, 16, 18],
+].map(cells => cells.reduce((mask, cell) => mask | (1 << cell), 0))
 
 export function checkBingo(
   card: BingoCardGrid,
   markedNumbers: ReadonlySet<number>,
 ): boolean {
+  let marked = 0
   for (let row = 0; row < 5; row++) {
-    if (
-      Array.from(
-        { length: 5 },
-        (_, column) => isCellMarked(card, row, column, markedNumbers),
-      ).every(Boolean)
-    ) {
-      return true
+    for (let col = 0; col < 5; col++) {
+      const value = card[row][col]
+      if (value === null || markedNumbers.has(value)) marked |= 1 << (5 * row + col)
     }
   }
-
-  for (let column = 0; column < 5; column++) {
-    if (
-      Array.from(
-        { length: 5 },
-        (_, row) => isCellMarked(card, row, column, markedNumbers),
-      ).every(Boolean)
-    ) {
-      return true
-    }
+  for (const mask of wins) {
+    if ((marked & mask) === mask) return true
   }
-
-  const descendingDiagonalComplete = Array.from(
-    { length: 5 },
-    (_, index) => isCellMarked(card, index, index, markedNumbers),
-  ).every(Boolean)
-  const ascendingDiagonalComplete = Array.from(
-    { length: 5 },
-    (_, index) => isCellMarked(card, index, 4 - index, markedNumbers),
-  ).every(Boolean)
-
-  if (descendingDiagonalComplete || ascendingDiagonalComplete) return true
-
-  const outerCorners = [
-    [0, 0],
-    [0, 4],
-    [4, 0],
-    [4, 4],
-  ] as const
-  if (
-    outerCorners.every(([row, column]) =>
-      isCellMarked(card, row, column, markedNumbers),
-    )
-  ) {
-    return true
-  }
-
-  const innerCorners = [
-    [1, 1],
-    [1, 3],
-    [3, 1],
-    [3, 3],
-  ] as const
-  return innerCorners.every(([row, column]) =>
-    isCellMarked(card, row, column, markedNumbers),
-  )
+  return false
 }
 
 export function removeMarkedNumber(
