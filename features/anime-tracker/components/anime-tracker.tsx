@@ -1,12 +1,6 @@
 "use client"
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { useCallback, useMemo, useState } from "react"
 import {
   AlertTriangle,
   CalendarDays,
@@ -14,8 +8,6 @@ import {
   CheckCircle2,
   Clock3,
   Edit3,
-  Film,
-  ImageIcon,
   Loader2,
   Minus,
   MoreHorizontal,
@@ -29,7 +21,6 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react"
-
 import { GameHeader } from "@/components/game-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -51,47 +42,18 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  cacheCoverImage,
-  readCachedCoverBlob,
-} from "@/features/anime-tracker/cover-cache"
-import {
-  applyAnimeSearchTitle,
-  getBestMatchedTitle,
-  normalizeSearchQuery,
-  searchAnimeOnline,
-} from "@/features/anime-tracker/search"
-import {
-  readCachedAnimeSearch,
-  writeCachedAnimeSearch,
-} from "@/features/anime-tracker/search-cache"
-import {
-  browserAnimeStorage,
-  isAnimeStorageEvent,
-  mergeAnimeEdit,
-  readAnimeImageCache,
-  readAnimeStorage,
-  writeAnimeImageCache,
-  writeAnimeStorage,
-} from "@/features/anime-tracker/storage"
-import type {
-  AnimeMediaType,
-  AnimeRecord,
-  AnimeSearchResult,
-  AnimeStatus,
-} from "@/features/anime-tracker/types"
+import { applyAnimeSearchTitle, normalizeSearchQuery } from "@/features/anime-tracker/search"
+import { browserAnimeStorage, mergeAnimeEdit, readAnimeStorage } from "@/features/anime-tracker/storage"
+import type { AnimeMediaType, AnimeRecord, AnimeSearchResult, AnimeStatus } from "@/features/anime-tracker/types"
 import type { TranslationKey } from "@/lib/i18n"
 import { useLocale } from "@/lib/locale-context"
 import { cn } from "@/lib/utils"
 import { AnimeTransfer } from "./anime-transfer"
+import { AnimeCover, SearchResultItem, mediaIcon } from "./anime-artwork"
+import { useAnimeLibrary } from "./use-anime-library"
+import { useAnimeSearch } from "./use-anime-search"
 
 const STATUS_TRANSLATION_KEYS: Record<AnimeStatus, TranslationKey> = {
   watching: "statusWatching",
@@ -127,14 +89,6 @@ interface AnimeFormState {
   imageUrl: string
 }
 
-type SearchPhase =
-  | "idle"
-  | "loading"
-  | "success"
-  | "empty"
-  | "offline"
-  | "error"
-
 const EMPTY_FORM: AnimeFormState = {
   title: "",
   totalEpisodes: "",
@@ -159,11 +113,6 @@ function statusIcon(status: AnimeStatus) {
     case "dropped":
       return <Trash2 aria-hidden="true" />
   }
-}
-
-function mediaIcon(type: AnimeMediaType, className = "h-4 w-4") {
-  const Icon = type === "anime" ? Tv : Film
-  return <Icon className={className} aria-hidden="true" />
 }
 
 function createAnimeId(): string {
@@ -192,210 +141,16 @@ function parsePersonalRating(value: string): number | null {
     : null
 }
 
-function useOnlineStatus(): boolean {
-  const [isOnline, setIsOnline] = useState(true)
-
-  useEffect(() => {
-    setIsOnline(navigator.onLine)
-    const handleOnline = () => setIsOnline(true)
-    const handleOffline = () => setIsOnline(false)
-    window.addEventListener("online", handleOnline)
-    window.addEventListener("offline", handleOffline)
-    return () => {
-      window.removeEventListener("online", handleOnline)
-      window.removeEventListener("offline", handleOffline)
-    }
-  }, [])
-
-  return isOnline
-}
-
-function useCoverSource(sourceUrl: string, shouldPersist: boolean): string {
-  const [cachedUrl, setCachedUrl] = useState("")
-
-  useEffect(() => {
-    let isCurrent = true
-    let objectUrl = ""
-    const controller = new AbortController()
-
-    setCachedUrl("")
-    if (!sourceUrl) return () => controller.abort()
-
-    const applyCachedBlob = async () => {
-      const cachedBlob = await readCachedCoverBlob(sourceUrl)
-      if (cachedBlob && isCurrent) {
-        objectUrl = URL.createObjectURL(cachedBlob)
-        setCachedUrl(objectUrl)
-        return true
-      }
-      return false
-    }
-
-    void (async () => {
-      const found = await applyCachedBlob()
-      if (!found && shouldPersist && navigator.onLine) {
-        const cached = await cacheCoverImage(sourceUrl, undefined, controller.signal)
-        if (cached && isCurrent) await applyCachedBlob()
-      }
-    })()
-
-    return () => {
-      isCurrent = false
-      controller.abort()
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [shouldPersist, sourceUrl])
-
-  return cachedUrl || sourceUrl
-}
-
-/* eslint-disable @next/next/no-img-element -- Arbitrary legacy URLs and cached Blob URLs cannot use a fixed Next Image allow-list. */
-function AnimeCover({
-  sourceUrl,
-  title,
-  type = "anime",
-  className,
-  persist = true,
-}: {
-  sourceUrl: string
-  title: string
-  type?: AnimeMediaType
-  className?: string
-  persist?: boolean
-}) {
-  const resolvedUrl = useCoverSource(sourceUrl, persist)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => setFailed(false), [resolvedUrl])
-
-  if (!resolvedUrl || failed) {
-    return (
-      <div
-        className={cn(
-          "flex items-center justify-center bg-gradient-to-br from-primary/10 via-muted to-accent/20 text-muted-foreground",
-          className,
-        )}
-        role="img"
-        aria-label={title}
-      >
-        {mediaIcon(type, "h-8 w-8")}
-      </div>
-    )
-  }
-
-  return (
-    <img
-      src={resolvedUrl}
-      alt={title}
-      className={cn("object-cover", className)}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
-  )
-}
-/* eslint-enable @next/next/no-img-element */
-
-function SearchResultItem({
-  result,
-  query,
-  selectedCover,
-  onUseTitle,
-  onUseCover,
-  t,
-}: {
-  result: AnimeSearchResult
-  query: string
-  selectedCover: string
-  onUseTitle: () => void
-  onUseCover: () => void
-  t: (key: TranslationKey) => string
-}) {
-  const matchedTitle = getBestMatchedTitle(query, result)
-  const coverSelected = Boolean(result.imageUrl) && result.imageUrl === selectedCover
-
-  return (
-    <article
-      className="surface-card grid grid-cols-[72px_minmax(0,1fr)] gap-3 rounded-2xl border border-border/70 bg-card/70 p-2.5 shadow-sm"
-      role="listitem"
-    >
-      <AnimeCover
-        sourceUrl={result.imageUrl}
-        title={result.title}
-        className="h-24 w-[72px] rounded-xl"
-        persist={false}
-      />
-      <div className="min-w-0">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h4 className="line-clamp-1 text-sm font-semibold">{result.title}</h4>
-            {result.originalTitle && result.originalTitle !== result.title && (
-              <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
-                {result.originalTitle}
-              </p>
-            )}
-          </div>
-          <Badge variant="outline" className="shrink-0 text-[10px] uppercase">
-            {result.source}
-          </Badge>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {result.year && <span>{result.year}</span>}
-          {result.mediaType && <span>{result.mediaType}</span>}
-          {result.totalEpisodes && (
-            <span>
-              {result.totalEpisodes} {t("episodesUnit")}
-            </span>
-          )}
-          {result.externalScore !== null && (
-            <span className="inline-flex items-center gap-1">
-              <Star className="h-3 w-3 fill-amber-400 text-amber-400" aria-hidden="true" />
-              {result.externalScore}
-            </span>
-          )}
-        </div>
-
-        <p className="mt-1 truncate text-[11px] text-muted-foreground">
-          {matchedTitle}
-        </p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onUseTitle}
-            aria-label={`${t("animeUseTitle")}: ${matchedTitle}`}
-          >
-            {t("animeUseTitle")}
-          </Button>
-          <Button
-            type="button"
-            variant={coverSelected ? "secondary" : "default"}
-            size="sm"
-            disabled={!result.imageUrl}
-            onClick={onUseCover}
-            aria-label={`${
-              coverSelected ? t("animeCoverSelected") : t("animeUseCover")
-            }: ${result.title}`}
-          >
-            {coverSelected ? <Check aria-hidden="true" /> : <ImageIcon aria-hidden="true" />}
-            {coverSelected ? t("animeCoverSelected") : t("animeUseCover")}
-          </Button>
-        </div>
-      </div>
-    </article>
-  )
-}
-
 export function AnimeTracker() {
   const { t, locale } = useLocale()
-  const isOnline = useOnlineStatus()
-  const [animeList, setAnimeList] = useState<AnimeRecord[]>([])
-  const [imageCache, setImageCache] = useState<Record<string, string>>({})
-  const [storageReady, setStorageReady] = useState(false)
-  const [canPersistAnime, setCanPersistAnime] = useState(false)
-  const [canPersistImages, setCanPersistImages] = useState(false)
-  const [storageProtected, setStorageProtected] = useState(false)
+  const {
+    animeList,
+    setAnimeList,
+    setImageCache,
+    storageReady,
+    canPersistAnime,
+    storageProtected,
+  } = useAnimeLibrary()
 
   const [activeTab, setActiveTab] = useState<AnimeStatus | "all">("watching")
   const [libraryQuery, setLibraryQuery] = useState("")
@@ -405,62 +160,17 @@ export function AnimeTracker() {
   const [form, setForm] = useState<AnimeFormState>(EMPTY_FORM)
   const [deleteCandidate, setDeleteCandidate] = useState<AnimeRecord | null>(null)
 
-  const [searchQuery, setSearchQuery] = useState("")
-  const [searchResults, setSearchResults] = useState<AnimeSearchResult[]>([])
-  const [searchPhase, setSearchPhase] = useState<SearchPhase>("idle")
-  const [showingCachedResults, setShowingCachedResults] = useState(false)
-  const requestSequence = useRef(0)
-  const searchController = useRef<AbortController | null>(null)
-  const searchDebounceTimer = useRef<number | null>(null)
-  const previousOnlineStatus = useRef(isOnline)
-
-  useEffect(() => {
-    const animeStorage = readAnimeStorage(browserAnimeStorage)
-    const legacyImageCache = readAnimeImageCache(browserAnimeStorage)
-    setAnimeList(animeStorage.records)
-    setImageCache(legacyImageCache.cache)
-    setCanPersistAnime(animeStorage.canPersist)
-    setCanPersistImages(legacyImageCache.canPersist)
-    setStorageProtected(!animeStorage.canPersist)
-    setStorageReady(true)
-    const syncStorage = (event: StorageEvent) => {
-      if (!isAnimeStorageEvent(event)) return
-      const current = readAnimeStorage(browserAnimeStorage)
-      setCanPersistAnime(current.canPersist)
-      setStorageProtected(!current.canPersist)
-      setAnimeList(current.records)
-    }
-    window.addEventListener("storage", syncStorage)
-    return () => window.removeEventListener("storage", syncStorage)
-  }, [])
-
-  useEffect(() => {
-    if (!storageReady || !canPersistAnime) return
-    if (!writeAnimeStorage(browserAnimeStorage, animeList)) {
-      setCanPersistAnime(false)
-      setStorageProtected(true)
-    }
-  }, [animeList, canPersistAnime, storageReady])
-
-  useEffect(() => {
-    if (!storageReady || !canPersistImages) return
-    if (!writeAnimeImageCache(browserAnimeStorage, imageCache)) {
-      setCanPersistImages(false)
-    }
-  }, [canPersistImages, imageCache, storageReady])
-
-  const clearSearchState = useCallback(() => {
-    if (searchDebounceTimer.current !== null) {
-      window.clearTimeout(searchDebounceTimer.current)
-      searchDebounceTimer.current = null
-    }
-    searchController.current?.abort()
-    searchController.current = null
-    requestSequence.current += 1
-    setSearchResults([])
-    setSearchPhase("idle")
-    setShowingCachedResults(false)
-  }, [])
+  const {
+    isOnline,
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searchPhase,
+    showingCachedResults,
+    clearSearchState,
+    updateSearchQuery,
+    runSearchImmediately,
+  } = useAnimeSearch(dialogOpen, form.type)
 
   const resetDialog = useCallback(() => {
     clearSearchState()
@@ -468,7 +178,7 @@ export function AnimeTracker() {
     setEditConflict(false)
     setForm(EMPTY_FORM)
     setSearchQuery("")
-  }, [clearSearchState])
+  }, [clearSearchState, setSearchQuery])
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false)
@@ -498,133 +208,10 @@ export function AnimeTracker() {
     setDialogOpen(true)
   }
 
-  const runSearch = useCallback(async () => {
-    const querySnapshot = searchQuery
-    const mediaTypeSnapshot = form.type
-    const normalized = normalizeSearchQuery(querySnapshot)
-    if (normalized.length < 2) {
-      clearSearchState()
-      return
-    }
-
-    searchController.current?.abort()
-    const controller = new AbortController()
-    searchController.current = controller
-    const sequence = ++requestSequence.current
-
-    let cachedResults: AnimeSearchResult[] = []
-    setSearchResults([])
-    setShowingCachedResults(false)
-    try {
-      const cached = readCachedAnimeSearch(
-        browserAnimeStorage,
-        querySnapshot,
-        mediaTypeSnapshot,
-      )
-      if (cached) {
-        cachedResults = cached.results
-        setSearchResults(cached.results)
-        setShowingCachedResults(true)
-      }
-    } catch {
-      // Search remains usable without localStorage.
-    }
-
-    if (!isOnline) {
-      setSearchPhase(cachedResults.length > 0 ? "success" : "offline")
-      if (searchController.current === controller) searchController.current = null
-      return
-    }
-
-    setSearchPhase("loading")
-    try {
-      const results = await searchAnimeOnline(querySnapshot, mediaTypeSnapshot, {
-        signal: controller.signal,
-      })
-      if (sequence !== requestSequence.current) return
-
-      setSearchResults(results)
-      setShowingCachedResults(false)
-      setSearchPhase(results.length > 0 ? "success" : "empty")
-      if (results.length > 0) {
-        try {
-          writeCachedAnimeSearch(browserAnimeStorage, {
-            query: querySnapshot,
-            mediaType: mediaTypeSnapshot,
-            cachedAt: Date.now(),
-            results,
-          })
-        } catch {
-          // The live result remains available even when the cache is blocked.
-        }
-      }
-    } catch {
-      if (controller.signal.aborted || sequence !== requestSequence.current) return
-      setSearchPhase(cachedResults.length > 0 ? "success" : "error")
-      setShowingCachedResults(cachedResults.length > 0)
-    } finally {
-      if (searchController.current === controller) searchController.current = null
-    }
-  }, [clearSearchState, form.type, isOnline, searchQuery])
-
-  const updateSearchQuery = (value: string) => {
-    clearSearchState()
-    setSearchQuery(value)
-  }
-
   const updateMediaType = (value: AnimeMediaType) => {
     clearSearchState()
     setForm((current) => ({ ...current, type: value }))
   }
-
-  const runSearchImmediately = () => {
-    if (searchDebounceTimer.current !== null) {
-      window.clearTimeout(searchDebounceTimer.current)
-      searchDebounceTimer.current = null
-    }
-    void runSearch()
-  }
-
-  useEffect(() => {
-    if (!dialogOpen) return
-    if (normalizeSearchQuery(searchQuery).length < 2) {
-      clearSearchState()
-      return
-    }
-
-    const timer = window.setTimeout(() => {
-      if (searchDebounceTimer.current === timer) {
-        searchDebounceTimer.current = null
-      }
-      void runSearch()
-    }, 450)
-    searchDebounceTimer.current = timer
-    return () => {
-      window.clearTimeout(timer)
-      if (searchDebounceTimer.current === timer) {
-        searchDebounceTimer.current = null
-      }
-    }
-  }, [clearSearchState, dialogOpen, runSearch, searchQuery])
-
-  useEffect(() => {
-    if (previousOnlineStatus.current === isOnline) return
-    previousOnlineStatus.current = isOnline
-    if (!dialogOpen || normalizeSearchQuery(searchQuery).length < 2) return
-
-    clearSearchState()
-    void runSearch()
-  }, [clearSearchState, dialogOpen, isOnline, runSearch, searchQuery])
-
-  useEffect(
-    () => () => {
-      searchController.current?.abort()
-      if (searchDebounceTimer.current !== null) {
-        window.clearTimeout(searchDebounceTimer.current)
-      }
-    },
-    [],
-  )
 
   const applySearchTitle = (result: AnimeSearchResult) => {
     setForm((current) => applyAnimeSearchTitle(current, searchQuery, result))

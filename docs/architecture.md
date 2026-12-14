@@ -58,3 +58,9 @@ Next.js 主站仍位于仓库根目录，不为目录整齐额外迁移应用入
 台球 iframe 不属于 core 离线准备递归下载范围。两款新游戏均加入主站离线路由；完整离线包额外包含台球引擎、worker、界面与许可证。台球离线验收必须在完整离线包准备完成后进行，并确认实际 3D 球桌出现。
 
 生产构建在 Next.js 编译结束后运行 `scripts/generate-offline-build.mjs`。生成的 `public/offline-build.js` 随站点发布，包含本次 BUILD_ID 和客户端 JS、CSS 清单。Service Worker 导入它，按构建隔离缓存，覆盖动态导入、AI Worker 入口及其依赖。缺少此文件会阻止新版安装。已有完整离线包时，升级也必须备齐完整资源才能替换旧版。清理仅针对本站 shell 和 runtime 缓存，保留追番封面。验收需用新浏览器配置首次断网打开打砖块、象棋电脑先手，并从已有完整包升级后断网启动街机。
+
+## 状态与恢复逻辑的维护入口
+
+- 棋类联机继续从 `features/multiplayer/use-lan-turn-game.ts` 使用原有 Hook 和导出。存档结构、重放校验与待确认行动恢复在 `turn-session.ts`，开房重试、轮询延迟、协商重试在 `turn-signaling.ts`。
+- Bingo 的 `features/bingo/lan-controller.ts` 保留公共导出。`lan-host.ts` 管发牌端，`lan-guest.ts` 管玩家端，`lan-transport.ts` 管信令辅助、会话读取和消息发送。抽号、结算期限和换局仍以 `lan-game.ts` 为准。
+- 追番组件目录的 `use-anime-library.ts` 管本地清单和跨标签页变化，`use-anime-search.ts` 管搜索、防抖及取消，`anime-artwork.tsx` 管封面与搜索结果。编辑时按字段合并，冲突时保留表单供用户复制。跨设备拷贝的备份和确认协议独立维护。
