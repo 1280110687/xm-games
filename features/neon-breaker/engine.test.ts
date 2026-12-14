@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   BALL_RADIUS,
@@ -340,4 +341,17 @@ describe("neon breaker power-ups", () => {
       "power-up-expired",
     )
   })
+})
+
+it("5a4c031 keeps touch targets and the waiting ball on the board at every scale", () => {
+  fc.assert(fc.property(fc.integer({ min: 280, max: 2400 }), fc.integer({ min: -100, max: 2500 }),
+    (width, clientX) => {
+      const targetX = clientX * WORLD_WIDTH / width
+      const { paddle, ball } = stepNeonBreaker(createNeonBreakerState(), FIXED_TIME_STEP, { targetX })
+      expect(paddle.x).toBeGreaterThanOrEqual(0)
+      expect(paddle.x + paddle.width).toBeLessThanOrEqual(WORLD_WIDTH)
+      expect(ball.x).toBeCloseTo(paddle.x + paddle.width / 2)
+      if (targetX >= paddle.width / 2 && targetX <= WORLD_WIDTH - paddle.width / 2)
+        expect(ball.x).toBeCloseTo(targetX)
+    }))
 })

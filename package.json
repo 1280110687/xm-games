@@ -22,6 +22,7 @@
     "test": "pnpm run build:theme-four && vitest run",
     "test:watch": "pnpm run build:theme-four && vitest",
     "bench:transfer": "node scripts/benchmark-transfer.mjs",
+    "test:browser": "node scripts/history-browser.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm exec vitest run"
   },
   "packageManager": "pnpm@10.30.2",
@@ -65,6 +66,7 @@
     "fast-check": "^4.11.0",
     "globals": "16.4.0",
     "lightningcss": "1.31.1",
+    "playwright-core": "^1.66.0",
     "postcss": "^8.5",
     "sharp": "0.34.5",
     "tailwindcss": "^4.2.0",

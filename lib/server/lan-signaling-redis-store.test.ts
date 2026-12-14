@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { createHash } from "node:crypto"
 
 import { describe, expect, it } from "vitest"
@@ -578,4 +579,29 @@ describe("RedisLanSignalStore", () => {
     expect(REDIS_LAN_LEAVE_SCRIPT).toContain('"DEL"')
     expect(REDIS_LAN_CLEANUP_SCRIPT).toContain("ZREMRANGEBYSCORE")
   })
+})
+
+it("02c1ad7 eec2ea9 476a6ad preserves ordered signals across stores and idempotent retries", async () => {
+  await fc.assert(fc.asyncProperty(fc.array(fc.nat(2), { minLength: 1, maxLength: 8 }), async retries => {
+    const backend = new SharedFakeRedis()
+    const writer = createStore(backend)
+    const reader = createStore(backend, { token: token("B"), peerId: "peer-00000000002" })
+    const host = (await writer.createRoom({ requestId: CREATE_REQUEST_ID })).value
+    const guest = (await reader.joinRoom({ roomId: host.roomId, requestId: JOIN_REQUEST_ID })).value
+    const messages = []
+    for (const [index, count] of retries.entries()) {
+      const request = {
+        ...host, clientMessageId: "host-message-" + String(index).padStart(5, "0"),
+        signal: { negotiationId: NEGOTIATION_ID, type: "offer" as const, payload: { sdp: "v=0\r\ns=" + index + "\r\n" } },
+      }
+      const { value } = await writer.publishSignal(request)
+      messages.push(value)
+      for (let repeat = 0; repeat < count; repeat++)
+        expect(await reader.publishSignal(request)).toEqual({ value, deduplicated: true })
+    }
+    const received = await reader.pollSignals({ ...guest, cursor: 0, waitMs: 0 })
+    expect(received.cursor).toBe(retries.length)
+    expect(received.messages).toEqual(messages)
+    expect((await reader.pollSignals({ ...guest, cursor: received.cursor, waitMs: 0 })).messages).toEqual([])
+  }))
 })

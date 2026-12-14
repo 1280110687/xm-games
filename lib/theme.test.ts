@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -160,4 +161,15 @@ describe("theme configuration", () => {
       expect(themeColor.content).toBe(THEME_CONFIG[DEFAULT_THEME].themeColor)
     }
   })
+})
+
+it("4499539 14c1646 1f2e17a agrees with the runtime theme even on blocked preference migration", () => {
+  const preference = fc.oneof(fc.constantFrom(...themes, "theme-arcade", "theme-one", "theme-two"), fc.string())
+  fc.assert(fc.property(preference, fc.boolean(), fc.boolean(), (stored, readError, writeError) => {
+    const { root, themeColor, writes } = runBootstrap(stored, readError, writeError)
+    const expected = readError ? DEFAULT_THEME : normalizeTheme(stored)
+    expect(root.dataset.theme).toBe(expected)
+    expect(themeColor.content).toBe(THEME_CONFIG[expected].themeColor)
+    if (readError || writeError) expect(writes).toEqual([])
+  }))
 })

@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -188,4 +189,23 @@ it("disables list and image writes if the localStorage getter itself is blocked"
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it("c79e797 preserves disjoint concurrent edits and rejects competing changes", () => {
+  fc.assert(fc.property(fc.string(), fc.string(), fc.nat(25), fc.jsonValue(), (a, b, episode, extension) => {
+    const latest = { ...legacyRecord, notes: a, extension, updatedAt: 500 }
+    const edited = { ...legacyRecord, currentEpisode: episode, updatedAt: 300 }
+    expect(mergeAnimeEdit(legacyRecord, latest, edited)).toEqual({ ...latest, currentEpisode: episode })
+    if (a !== b && a !== legacyRecord.notes && b !== legacyRecord.notes)
+      expect(mergeAnimeEdit(legacyRecord, latest, { ...edited, notes: b })).toBeNull()
+  }))
+})
+
+it("4499539 never treats a blocked storage read as an empty writable library", () => {
+  fc.assert(fc.property(fc.string(), message => {
+    const blocked = { getItem() { throw new Error(message) }, setItem: vi.fn() }
+    expect(readAnimeStorage(blocked).canPersist).toBe(false)
+    expect(readAnimeImageCache(blocked).canPersist).toBe(false)
+    expect(blocked.setItem).not.toHaveBeenCalled()
+  }))
 })

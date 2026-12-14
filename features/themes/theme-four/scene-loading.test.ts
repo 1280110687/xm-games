@@ -27,3 +27,28 @@ describe("Theme Four startup lifecycle", () => {
     expect(sceneLoadReducer(failed, "retry")).toEqual({ phase: "starting", attempt: 1 })
   })
 })
+
+it("72d5bd8 covers the full scene lifecycle transition table including late events", () => {
+  const states = {
+    starting: { phase: "starting" },
+    booted: { phase: "booted" },
+    ready: { phase: "ready" },
+    timeout: { phase: "failed", failure: "timeout" },
+    runtime: { phase: "failed", failure: "runtime" },
+  } as const
+  const actions = ["booted", "ready", "timeout", "failed", "retry"] as const
+  const transitions = {
+    starting: ["booted", "ready", "timeout", "runtime", "starting"],
+    booted: ["booted", "ready", "timeout", "runtime", "starting"],
+    ready: ["ready", "ready", "ready", "runtime", "starting"],
+    timeout: ["timeout", "ready", "timeout", "runtime", "starting"],
+    runtime: ["runtime", "runtime", "runtime", "runtime", "starting"],
+  } as const
+  for (const key of Object.keys(states) as (keyof typeof states)[]) {
+    actions.forEach((action, index) => {
+      expect(sceneLoadReducer({ ...states[key], attempt: 7 }, action)).toEqual({
+        ...states[transitions[key][index]], attempt: action === "retry" ? 8 : 7,
+      })
+    })
+  }
+})

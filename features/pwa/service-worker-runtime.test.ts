@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { readFileSync } from "node:fs"
 import { runInNewContext } from "node:vm"
 import { describe, expect, it, vi } from "vitest"
@@ -242,4 +243,30 @@ describe("service worker upgrades", () => {
       expect(runtime.cachesByName.get(runtime.previous)?.has(runtime.entry)).toBe(true)
     },
   )
+})
+
+it("b7e7c2a 72d5bd8 returns exactly the requested binary interval or an unsatisfiable range", async () => {
+  await fc.assert(fc.asyncProperty(fc.uint8Array({ minLength: 1, maxLength: 256 }),
+    fc.nat(255), fc.nat(255), fc.boolean(), async (bytes, start, length, suffix) => {
+      const runtime = worker(new Response(Uint8Array.from(bytes)))
+      const request = suffix ? "bytes=-" + length : "bytes=" + start + "-" + (start + length)
+      const response = await runtime.request(request)
+      const expected = suffix ? bytes.slice(Math.max(0, bytes.length - length)) : bytes.slice(start, start + length + 1)
+      expect(response.status).toBe(expected.length ? 206 : 416)
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected)
+      expect(runtime.fetch).not.toHaveBeenCalled()
+      expect(runtime.put).not.toHaveBeenCalled()
+    }))
+})
+
+it("4396d3f c79e797 every missing app route aborts an upgrade without evicting the old package", async () => {
+  const script = readFileSync("public/sw.js", "utf8")
+  const routes = JSON.parse(script.split("const APP_ROUTES = ")[1].split("]")[0].replace(/,\s*$/, "") + "]") as string[]
+  expect(routes.length).toBeGreaterThan(1)
+  for (const route of routes) {
+    const runtime = upgradeWorker(true, route)
+    await expect(runtime.dispatch("install"), route).rejects.toThrow()
+    expect(runtime.cachesByName.get(runtime.previous)?.has(runtime.entry)).toBe(true)
+    expect(runtime.cachesByName.get(runtime.cover)?.has("/cover")).toBe(true)
+  }
 })

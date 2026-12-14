@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { afterEach, describe, expect, it } from "vitest"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -36,4 +37,18 @@ describe("experience publish validation", () => {
     await writeFile(join(root, "index.html"), '<script src="/wrong/entry.js"></script>')
     await expect(verifyExperienceAssets(root)).rejects.toThrow("Asset escapes")
   })
+})
+
+it("5e0bb08 verifies portable nested builds with varying output names and missing files", async () => {
+  const root = await fixture()
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.uuid(), async (nested, hash) => {
+    const entry = nested ? "elemental-arena/" : ""
+    const path = entry + "chunk-" + hash + ".js"
+    await writeFile(join(root, entry, "index.html"), `<script src="/theme-four-experience/${path}"></script>`)
+    await writeFile(join(root, path), "export {}")
+    await verifyExperienceAssets(root)
+    await rm(join(root, path))
+    await expect(verifyExperienceAssets(root)).rejects.toThrow()
+    await writeFile(join(root, path), "export {}")
+  }), { numRuns: 30 })
 })

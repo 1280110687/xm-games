@@ -50,6 +50,8 @@ pnpm typecheck:games # 单独检查六款街机与台球
 pnpm test       # 先生成 3D 离线素材，再运行 Vitest
 pnpm test:watch # 监听模式运行测试
 pnpm verify     # lint、类型检查、完整构建、测试
+pnpm bench:transfer # 与 Git 基线 18e61c2 比较追番预览和合并
+pnpm test:browser   # 先运行 pnpm start，再用本机 Chrome 检查四套主题，PORT 默认为 3000
 ```
 
 ## 主要目录
@@ -59,7 +61,7 @@ app/                         Next.js 页面、路由、布局及全局基础样�
 components/                  跨功能通用组件、UI 基础组件
 features/                    游戏规则、控制器、各游戏界面、工具和主题宿主
 styles/themes/               四套主题的主样式及按路由拆分的样式
-apps/theme-four-world/       WebGL 世界源码及原始 public 素材
+apps/theme-four-world/       WebGL 会馆源码与在用材质
 apps/elemental-arena/        技能竞技场源码及原始 public 素材
 apps/arcade-*/               六款街机的固定版本源码、适配层与许可说明
 packages/experience-bridge/  主站与场景共用的消息协议、类型和校验

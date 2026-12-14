@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clampPose, CORRIDOR_POSE, ENTRANCE_POSE, ROOM_POSES, initialDoors, pushProgress, readSnapshot, saveSnapshot } from './model';
 
@@ -45,4 +46,20 @@ describe('clubhouse movement and persistence', () => {
         vi.stubGlobal('sessionStorage', { getItem: () => JSON.stringify({ version: 1, place: 'treasure', pose: { x: 1.5, y: 1.7, z: -12, yaw: 0, pitch: 0 }, returnPose: CORRIDOR_POSE }) });
         expect(readSnapshot()).toMatchObject({ place: 'entrance', pose: ENTRANCE_POSE, returnPose: CORRIDOR_POSE });
     });
+});
+
+it("bf32adb 9274c1c bounds restored poses and keeps upward pushes monotone", () => {
+    fc.assert(fc.property(fc.integer(), fc.integer(), fc.integer(), fc.integer({ min: 1, max: 3000 }),
+        fc.constantFrom("gallery", "contact"), (x, z, yaw, height, room) => {
+            const pose = { ...CORRIDOR_POSE, x, z, yaw, pitch: x };
+            const hall = clampPose(pose, "corridor");
+            expect(Math.abs(hall.x)).toBeLessThanOrEqual(1.9);
+            expect(Math.abs(hall.pitch)).toBeLessThanOrEqual(0.65);
+            expect(hall.z >= -9.2 && hall.z <= 2.4).toBe(true);
+            expect(hall.yaw >= -Math.PI && hall.yaw < Math.PI).toBe(true);
+            expect(clampPose(pose, room)).toMatchObject({ x: ROOM_POSES[room].x, z: ROOM_POSES[room].z });
+            const progress = pushProgress(height, z, height);
+            expect(progress >= 0 && progress <= 1).toBe(true);
+            expect(pushProgress(height, z - 1, height)).toBeGreaterThanOrEqual(progress);
+        }));
 });

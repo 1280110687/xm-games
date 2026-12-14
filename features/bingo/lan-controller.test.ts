@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createBingoCard } from "./cards"
 import { BINGO_LAN_GUEST_STORAGE_KEY, BingoLanGuestController } from "./lan-controller"
@@ -8,9 +9,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function guest() {
+function guest(roomId = "123456") {
   const profile = {
-    roomId: "123456", playerId: "player-manual", nickname: "Guest",
+    roomId, playerId: "player-manual", nickname: "Guest",
     cards: [createBingoCard("card-one")], ready: true,
   }
   const stored = new Map([[BINGO_LAN_GUEST_STORAGE_KEY, JSON.stringify(profile)]])
@@ -44,4 +45,26 @@ describe("Bingo guest reload", () => {
     expect(controller.restore("123456")).toBe(true)
     controller.dispose()
   })
+})
+
+it("86f747a restores manual entries and matching invitations, never a different room", () => {
+  const code = fc.integer({ min: 0, max: 999999 }).map(n => String(n).padStart(6, "0"))
+  fc.assert(fc.property(code, code, fc.constantFrom("manual", "same", "invite"), (id, other, entry) => {
+    const { controller, join, profile } = guest(id)
+    try {
+      const invite = entry === "manual" ? "" : entry === "same" ? id : other
+      const allowed = !invite || invite === id
+      expect(controller.restore(invite)).toBe(allowed)
+      expect(join).toHaveBeenCalledTimes(Number(allowed))
+      if (allowed) {
+        expect(controller.currentProfile).toEqual(profile)
+        controller.leave()
+        expect(controller.restore("")).toBe(false)
+      }
+    } finally {
+      controller.dispose()
+      join.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  }))
 })

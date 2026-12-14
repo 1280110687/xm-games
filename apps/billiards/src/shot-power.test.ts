@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it, vi } from "vitest"
 import { Vector3 } from "three"
 import { Aim } from "../upstream/src/controller/aim"
@@ -10,10 +11,10 @@ import { maxPower } from "../upstream/src/model/physics/constants"
 import { cueStrike } from "../upstream/src/model/physics/physics"
 import { Cue } from "../upstream/src/view/cue"
 
-function fixture(first: boolean) {
+function fixture(first: boolean, power = .22) {
   const ball = new Ball(new Vector3())
   const table = new Table([ball])
-  const value = { power: .22 }
+  const value = { power }
   const aim = new AimEvent()
   aim.power = Math.fround(value.power * maxPower)
   const cue = Object.assign(Object.create(Cue.prototype), {
@@ -53,4 +54,15 @@ describe("selected shot power", () => {
     expect(cue.aim.power).toBe(selected)
     expect(value.power).toBeCloseTo(.22)
   })
+})
+
+it("873af15 preserves selected power through break and ordinary shot recording", () => {
+  fc.assert(fc.property(fc.boolean(), fc.integer({ min: 1, max: 100 }), (first, percentage) => {
+    const { controller, cue, pending, value } = fixture(first, percentage / 100)
+    const selected = cue.aim.power
+    controller.playShot()
+    expect(pending).toEqual([first ? Math.fround(selected * 1.2) : selected])
+    expect(cue.aim.power).toBe(selected)
+    expect(value.power).toBeCloseTo(percentage / 100)
+  }))
 })

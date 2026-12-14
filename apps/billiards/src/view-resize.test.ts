@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Camera } from "../upstream/src/view/camera"
 import { View } from "../upstream/src/view/view"
@@ -5,7 +6,7 @@ import { AimEvent } from "../upstream/src/events/aimevent"
 
 afterEach(() => vi.unstubAllGlobals())
 
-function fixture(observer: boolean) {
+function fixture(observer: boolean, width = 333, height = 462) {
   if (observer) vi.stubGlobal("ResizeObserver", class {})
   else vi.stubGlobal("ResizeObserver", undefined)
   const camera = new Camera(1280 / 600)
@@ -14,9 +15,9 @@ function fixture(observer: boolean) {
     setScissorTest: vi.fn(), render: vi.fn(),
   }
   const view = Object.assign(Object.create(View.prototype), {
-    camera, renderer, scene: {}, element: { offsetWidth: 333, offsetHeight: 462 },
+    camera, renderer, scene: {}, element: { offsetWidth: width, offsetHeight: height },
     windowWidth: 1280, windowHeight: 600,
-    cachedWidth: 333, cachedHeight: 462,
+    cachedWidth: width, cachedHeight: height,
   }) as View
   return { view, camera, renderer }
 }
@@ -50,4 +51,15 @@ describe("idle table viewport rotation", () => {
     camera.setAspect(0)
     expect(camera.camera.aspect).toBe(.7)
   })
+})
+
+it("873af15 fits portrait and landscape frames before clearing the dirty flag", () => {
+  const size = fc.integer({ min: 240, max: 2000 })
+  fc.assert(fc.property(fc.boolean(), size, size, (observer, width, height) => {
+    const { view, camera } = fixture(observer, width, height)
+    view.update(0, new AimEvent())
+    expect(camera.camera.aspect).toBeCloseTo(width / height)
+    view.renderCamera(camera)
+    expect(view.sizeChanged()).toBe(false)
+  }))
 })

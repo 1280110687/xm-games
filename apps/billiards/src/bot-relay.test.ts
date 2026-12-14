@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { BotRelay } from "../upstream/src/network/bot/botrelay"
 import { BeginEvent } from "../upstream/src/events/beginevent"
@@ -61,7 +62,7 @@ describe("offline computer turn lifecycle", () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it.each([950, 1450, 1950])("keeps a continued computer turn ordered after a %ims pause", pauseTime => {
+  function checkOrder(pauseTime: number) {
     vi.useFakeTimers()
     const {relay, container, handle, callback} = fixture()
     // The real pot handler sends WATCHAIM and queues its next STARTAIM on
@@ -77,6 +78,12 @@ describe("offline computer turn lifecycle", () => {
     expect(callback.mock.calls.map(([message]) => EventUtil.fromSerialised(message).type))
       .toEqual([EventType.WATCHAIM, EventType.AIM, EventType.HIT])
     relay.dispose()
+  }
+
+  it("388a390 preserves event order across arbitrary bot pauses", () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 6000 }), checkOrder), {
+      examples: [[950], [1450], [1950]],
+    })
   })
 
   it("keeps a single queue timer when a pot handler enqueues the next turn", () => {

@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { RedisLanSignalStore } from "./lan-signaling-redis-store"
@@ -110,4 +111,14 @@ describe("LAN signaling store selection", () => {
       status: 503,
     })
   })
+})
+
+it("bb8b644 02c1ad7 never falls back to process memory on a shared-store deployment", async () => {
+  await fc.assert(fc.asyncProperty(fc.constantFrom("VERCEL", "VERCEL_ENV", "XM_SHARED_SIGNAL_STORE_REQUIRED"),
+    fc.uuid(), async (flag, requestId) => {
+      const store = createLanSignalStoreForEnvironment({ [flag]: "1" })
+      await expect(store.createRoom({ requestId })).rejects.toMatchObject({
+        code: "SERVICE_UNAVAILABLE", status: 503,
+      })
+    }))
 })

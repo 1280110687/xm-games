@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 
 import { createBingoCard, type BingoCard } from "./cards"
@@ -101,6 +102,36 @@ describe("Bingo LAN settlement", () => {
   function winningCard(id: string): BingoCard {
     return { id, name: id, numbers: winningGrid }
   }
+
+  it("86f747a accepts only current claims strictly before the settlement deadline", () => {
+    let state = createBingoLanHostState("123456", "round-1")
+    for (const id of ["player-1", "player-2"]) {
+      state = readyPlayer(connectPlayer(state, id), id, [winningCard(id)])
+    }
+    const started = startBingoLanGame(state)
+    if (!started.ok) throw new Error(started.code)
+    state = started.state
+    for (const n of winningGrid[0]) {
+      const drawn = drawBingoLanNumber(state, n)
+      if (!drawn.ok) throw new Error(drawn.code)
+      state = drawn.state
+    }
+    const claim = { playerId: "player-1", roundId: state.roundId, drawRevision: state.drawRevision, cardId: "player-1" }
+    fc.assert(fc.property(fc.nat(), fc.integer({ min: -BINGO_LAN_SETTLEMENT_MS, max: 5000 }),
+      fc.boolean(), fc.boolean(), (start, offset, current, revision) => {
+        const first = submitBingoLanClaim(state, claim, start)
+        if (!first.ok) throw new Error(first.code)
+        const now = start + BINGO_LAN_SETTLEMENT_MS + offset
+        const next = submitBingoLanClaim(first.state, {
+          playerId: "player-2", cardId: "player-2",
+          roundId: current ? state.roundId : "other",
+          drawRevision: revision ? state.drawRevision : state.drawRevision - 1,
+        }, now)
+        expect(next.ok).toBe(current && revision && offset < 0)
+        expect(finishBingoLanSettlement(first.state, now).ok).toBe(offset >= 0)
+        if (next.ok) expect(next.state.settlementDeadline).toBe(first.state.settlementDeadline)
+      }), { examples: [[0, -1, true, true], [0, 0, true, true], [0, 1, true, true]] })
+  })
 
   it("verifies claims against locked cards and collects co-winners for one draw", () => {
     let state = createBingoLanHostState("123456", "round-1")

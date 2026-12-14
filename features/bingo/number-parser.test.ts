@@ -1,3 +1,4 @@
+import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 
 import { parseBingoNumbers } from "./number-parser"
@@ -68,4 +69,13 @@ describe("parseBingoNumbers", () => {
   it("keeps only Arabic digits in the Bingo range", () => {
     expect(parseBingoNumbers("0, 1, 25, 75, 76, 25", "en")).toEqual([1, 25, 75])
   })
+})
+
+it("4ca51e2 keeps spoken and digit transcripts in first-occurrence order in all locales", () => {
+  fc.assert(fc.property(fc.array(fc.integer({ min: 1, max: 75 })), sequence => {
+    for (const [locale, speak] of [["zh", toChinese], ["th", toThai], ["en", toEnglish]] as const) {
+      const transcript = sequence.flatMap(n => [speak(n), String(n)]).join(", ")
+      expect(parseBingoNumbers(transcript, locale)).toEqual([...new Set(sequence)])
+    }
+  }))
 })
